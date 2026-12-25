@@ -85,7 +85,7 @@ internal val extra_tr: Map<String, String> = mapOf(
     "Find DroidDock and turn it on" to "DroidDock'u bulun ve açın",
     "Finish setting up Bluetooth fallback" to "Bluetooth yedeğinin kurulumunu bitir",
     "Five tabs, as before" to "Eskisi gibi beş sekme",
-    "Floating glass over a slowly drifting aurora." to "Yavaşça süzülen bir auroranın üzerinde yüzen cam.",
+    "Clear floating glass that bends what's behind it." to "Arkasındakini büken, yüzen berrak cam.",
     "Follows your wallpaper (Material You)" to "Duvar kağıdınızı izler (Material You)",
     "Four tabs. Clipboard opens from Home" to "Dört sekme. Pano Ana Sayfa'dan açılır",
     "From Mac" to "Mac'ten",

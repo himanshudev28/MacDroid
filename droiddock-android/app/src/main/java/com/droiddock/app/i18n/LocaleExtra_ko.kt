@@ -85,7 +85,7 @@ internal val extra_ko: Map<String, String> = mapOf(
     "Find DroidDock and turn it on" to "DroidDock을 찾아 켜 주세요",
     "Finish setting up Bluetooth fallback" to "블루투스 대체 연결 설정 마치기",
     "Five tabs, as before" to "이전처럼 탭 5개",
-    "Floating glass over a slowly drifting aurora." to "천천히 흐르는 오로라 위에 떠 있는 유리.",
+    "Clear floating glass that bends what's behind it." to "뒤에 있는 것을 굴절시키는 맑고 떠 있는 유리.",
     "Follows your wallpaper (Material You)" to "배경화면을 따릅니다(Material You)",
     "Four tabs. Clipboard opens from Home" to "탭 4개. 클립보드는 홈에서 열립니다",
     "From Mac" to "Mac에서",

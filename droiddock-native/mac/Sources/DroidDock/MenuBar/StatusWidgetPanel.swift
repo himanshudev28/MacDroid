@@ -134,7 +134,7 @@ private struct StatusWidgetView: View {
             .buttonStyle(.plain).opacity(hovering ? 1 : 0).help(tr("Open DroidDock"))
             .accessibilityLabel(tr("Open DroidDock"))
         }
-        .ddAnimation(Motion.hover, value: hovering)
+        .ddHover(hovering)
     }
 
     private func batteryBar(_ b: Int) -> some View {

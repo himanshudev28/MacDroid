@@ -71,7 +71,7 @@ struct SegmentedTabBar<ID: Hashable>: View {
             HStack(spacing: 5) {
                 Image(systemName: tab.systemImage)
                     .font(.system(size: 12, weight: .regular))
-                    .symbolRenderingMode(.hierarchical)
+                    .symbolRenderingMode(.monochrome)   // one stroke weight across the tabs, like the toolbar buttons beside them
                 if !iconOnly {
                     // Width is always the medium-weight width, so selecting a tab never resizes the bar. A bar whose width
                     // changes while the knob glides resizes its NSToolbar item on every animation frame, and the window

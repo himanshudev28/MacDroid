@@ -39,18 +39,96 @@ final class ShellChrome {
 
     /// When the layout last changed. Not observed by views.
     @ObservationIgnored var layoutSwitchedAt = Date.distantPast
-    /// A visibility write from NavigationSplitView is the user's only if it comes from a pointer click (the toolbar's
-    /// sidebar toggle) and not from the split view re-syncing after a layout switch.
-    var acceptsSplitWrite: Bool {
-        Date().timeIntervalSince(layoutSwitchedAt) > 1.0 && Motion.isPointerEvent
+
+    // MARK: Write-backs from the split view and the inspector
+
+    /// The buttons, menus and shortcuts call `setPhoneHidden` / `toggleSidebar` directly and are never filtered. What
+    /// arrives through a `NavigationSplitView` or `.inspector` binding is the framework reporting its own state, and it
+    /// is the user's doing in one case only: a divider dragged shut (or open). So it counts only during a pointer event,
+    /// and not while the split view re-syncs: just after a layout switch, during a window resize (that drag is a pointer
+    /// event too), or just after a width breakpoint moved a column. Saving one of those would turn "hidden because the
+    /// window is narrow" into "hidden for good".
+    var acceptsWriteback: Bool {
+        let now = Date()
+        return now.timeIntervalSince(layoutSwitchedAt) > 1.0 && now.timeIntervalSince(narrowChangedAt) > 0.6
+            && Motion.isPointerEvent && !(WindowControl.mainWindow?.inLiveResize ?? false)
+    }
+
+    /// The phone column's visibility as the framework reports it. A report of what is already on screen changes nothing,
+    /// whatever the saved preference says: it must not save a temporary fold, nor ask the window to grow (a write-back can
+    /// arrive inside a layout pass, and resizing the window from there is what crashed 3.7.0).
+    func phoneWroteBack(_ l: AppLayout, hidden v: Bool) {
+        guard v != effectivePhoneHidden(l), acceptsWriteback else { return }
+        setPhoneHidden(l, v)
+    }
+
+    /// Classic / Grouped: the sidebar column was dragged shut. It has no hidden state there; it folds to its rail.
+    func sidebarWroteBack(_ l: AppLayout, hidden v: Bool) {
+        guard v, acceptsWriteback else { return }
+        toggleSidebar(l)
+    }
+
+    // MARK: Width breakpoints
+
+    /// What the current window width takes away from the layout the user asked for. Nothing here is saved: widen the
+    /// window and the column comes back. The phone panel goes first (Dashboard carries the phone while it is hidden), then
+    /// the sidebar folds to its icon rail; the detail column never drops below `LayoutMetrics.detailMin`.
+    struct Narrow: Equatable {
+        /// The layout this was worked out for. Part of the observed value: kept beside it, unobserved, a view that asked
+        /// about another layout never read `narrow` at all, and so never folded after a live layout switch.
+        var layout: AppLayout
+        var hidesPhone = false
+        var rail = false
+    }
+    private var narrow = Narrow(layout: ShellChrome.currentLayout)
+    @ObservationIgnored private var windowWidth: CGFloat = .infinity
+    @ObservationIgnored private var narrowChangedAt = Date.distantPast
+
+    static func narrow(_ l: AppLayout, width: CGFloat, phoneHidden: Bool, collapsed: Bool) -> Narrow {
+        var n = Narrow(layout: l)
+        switch l {
+        case .phoneTabs:
+            n.hidesPhone = !phoneHidden && width < LayoutMetrics.minWidth(l, phoneHidden: false, collapsed: false)
+        case .classic:
+            n.hidesPhone = !phoneHidden && width < LayoutMetrics.minWidth(l, phoneHidden: false, collapsed: collapsed)
+            n.rail = !collapsed && width < LayoutMetrics.minWidth(l, phoneHidden: phoneHidden || n.hidesPhone, collapsed: false)
+        case .grouped:
+            n.rail = !collapsed && width < LayoutMetrics.minWidth(l, phoneHidden: true, collapsed: false)
+        case .minimal:
+            break
+        }
+        return n
+    }
+
+    /// The window's content width changed (RootView reports every change, so the common case must stay cheap). Reads the
+    /// layout itself: the caller's closure is kept across a layout switch and would still name the layout it was built in.
+    func windowWidthChanged(_ w: CGFloat) {
+        windowWidth = w
+        refreshNarrow(Self.currentLayout)
+    }
+
+    /// Re-derive the breakpoint state. A change is applied on the next main-queue turn, outside the layout pass that
+    /// reported the width, and never animated: a column that folds while the window edge is being dragged must land
+    /// with the edge, not chase it.
+    func refreshNarrow(_ l: AppLayout) {
+        let want = Self.narrow(l, width: windowWidth, phoneHidden: isPhoneHidden(l) || !phoneFits(l), collapsed: collapsed[l.rawValue] ?? false)
+        guard want != narrow else { return }
+        DispatchQueue.main.async { [self] in
+            let now = Self.narrow(l, width: windowWidth, phoneHidden: isPhoneHidden(l) || !phoneFits(l), collapsed: collapsed[l.rawValue] ?? false)
+            guard now != narrow, l == Self.currentLayout else { return }
+            narrowChangedAt = Date()
+            var t = Transaction()
+            t.disablesAnimations = true
+            withTransaction(t) { narrow = now }
+        }
     }
 
     func isPhoneHidden(_ l: AppLayout) -> Bool { hidden[l.rawValue] ?? false }
 
-    /// The phone panel is shown only if the user wants it AND the screen can hold the layout with it. When it can't,
-    /// the panel auto-hides instead of the sidebar being clipped (the saved preference is untouched).
+    /// The phone panel is shown only if the user wants it AND the screen and the window can hold the layout with it. When
+    /// they can't, the panel auto-hides instead of the sidebar being clipped (the saved preference is untouched).
     func effectivePhoneHidden(_ l: AppLayout) -> Bool {
-        isPhoneHidden(l) || !phoneFits(l)
+        isPhoneHidden(l) || !phoneFits(l) || (narrow.layout == l && narrow.hidesPhone)
     }
 
     /// Can the screen hold `l` with its phone panel shown? (Width only, ignoring the user's preference.) A "show phone"
@@ -60,30 +138,56 @@ final class ShellChrome {
         return LayoutMetrics.minWidth(l, phoneHidden: false, collapsed: rawCollapsed) <= WindowFit.availableWidth()
     }
 
-    /// Smallest window width at which every column of `l` keeps its text unclipped, in the current panel/sidebar state.
-    func requiredWidth(_ l: AppLayout) -> CGFloat {
-        let raw = Self.phoneIsSidebar(l) ? false : (collapsed[l.rawValue] ?? false)
-        return min(LayoutMetrics.minWidth(l, phoneHidden: effectivePhoneHidden(l), collapsed: raw), WindowFit.availableWidth())
+    /// The narrowest the window can be dragged in `l`: the width at which the breakpoints have folded everything that
+    /// folds (phone hidden, sidebar a rail) and the detail column still keeps its toolbar and titles unclipped.
+    func floorWidth(_ l: AppLayout) -> CGFloat {
+        min(LayoutMetrics.minWidth(l, phoneHidden: true, collapsed: true), WindowFit.availableWidth())
     }
+
+    /// The width at which `l` shows everything the user has turned on (phone panel, full sidebar). Asking for a column
+    /// (show phone, expand sidebar, switching to the layout) grows the window to this; dragging it narrower folds columns.
+    func preferredWidth(_ l: AppLayout) -> CGFloat {
+        let raw = Self.phoneIsSidebar(l) ? false : (collapsed[l.rawValue] ?? false)
+        return min(LayoutMetrics.minWidth(l, phoneHidden: isPhoneHidden(l) || !phoneFits(l), collapsed: raw), WindowFit.availableWidth())
+    }
+
+    /// As shown: the user's choice, or a sidebar the window is too narrow to show in full.
     func isCollapsed(_ l: AppLayout) -> Bool {
-        Self.phoneIsSidebar(l) ? isPhoneHidden(l) : (collapsed[l.rawValue] ?? false)
+        if Self.phoneIsSidebar(l) { return effectivePhoneHidden(l) }
+        return (collapsed[l.rawValue] ?? false) || (narrow.layout == l && narrow.rail)
     }
 
     func setPhoneHidden(_ l: AppLayout, _ v: Bool) {
-        guard hidden[l.rawValue] != v else { return }
-        withDDPointerAnimation(Motion.expand) { hidden[l.rawValue] = v }
-        UserDefaults.standard.set(v, forKey: "droiddock.phoneHidden.\(l.rawValue)")
-        if !v, l == Self.currentLayout { WindowFit.grow(to: requiredWidth(l)) }
+        if hidden[l.rawValue] != v {
+            withDDPointerAnimation(Motion.expand) { hidden[l.rawValue] = v }
+            UserDefaults.standard.set(v, forKey: "droiddock.phoneHidden.\(l.rawValue)")
+        }
+        // "Show" always makes room, also when the phone is on but folded away by a narrow window.
+        if !v { makeRoom(l) }
+        if l == Self.currentLayout { refreshNarrow(l) }
+    }
+
+    /// Grow the window for a column that was just asked for. On the next main-queue turn, never in the caller: the caller
+    /// is a binding setter (a toolbar toggle, the inspector, the split view), and SwiftUI may run those inside a view
+    /// update or a layout pass, where `setFrame` re-enters sizing. Queued ahead of `refreshNarrow`'s own turn, so the
+    /// breakpoints are worked out for the grown window.
+    private func makeRoom(_ l: AppLayout) {
+        guard l == Self.currentLayout else { return }
+        DispatchQueue.main.async { [self] in
+            if l == Self.currentLayout { WindowFit.grow(to: preferredWidth(l)) }
+        }
     }
 
     func setCollapsed(_ l: AppLayout, _ v: Bool) {
         if Self.phoneIsSidebar(l) { setPhoneHidden(l, v); return }
-        guard collapsed[l.rawValue] != v else { return }
         let before = WindowControl.mainWindow
         let frame = before?.frame
-        withDDPointerAnimation(Motion.expand) { collapsed[l.rawValue] = v }
-        UserDefaults.standard.set(v, forKey: "droiddock.sidebarCollapsed.\(l.rawValue)")
-        if !v, l == Self.currentLayout { WindowFit.grow(to: requiredWidth(l)) }
+        if collapsed[l.rawValue] != v {
+            withDDPointerAnimation(Motion.expand) { collapsed[l.rawValue] = v }
+            UserDefaults.standard.set(v, forKey: "droiddock.sidebarCollapsed.\(l.rawValue)")
+        }
+        if !v { makeRoom(l) }
+        if l == Self.currentLayout { refreshNarrow(l) }
         keepWindowSize(before, frame)
     }
 
@@ -99,58 +203,45 @@ final class ShellChrome {
     }
 
     func toggleSidebar(_ l: AppLayout) { setCollapsed(l, !isCollapsed(l)) }
-    func togglePhone(_ l: AppLayout) { setPhoneHidden(l, !isPhoneHidden(l)) }
+    /// Toggles what is on screen: a phone folded away by a narrow window is "hidden", so the toggle shows it (and grows the window).
+    func togglePhone(_ l: AppLayout) { setPhoneHidden(l, !effectivePhoneHidden(l)) }
 
     static var currentLayout: AppLayout {
         AppLayout(rawValue: UserDefaults.standard.string(forKey: AppLayout.defaultsKey) ?? "") ?? .phoneTabs
     }
 }
 
-/// One icon of the collapsed rail: a 28 pt row, centred, with a small dot at the top-right for badges. Selection is the
-/// list's own rounded highlight (like Xcode's navigator icons).
-struct RailIcon: View {
-    static let width: CGFloat = LayoutMetrics.railWidth
-    let destination: Destination
-    let badge: Int
-
-    var body: some View {
-        Image(systemName: destination.symbol)
-            .font(.system(size: 15))
-            .symbolRenderingMode(.hierarchical)
-            .frame(width: 28, height: 28)
-            .overlay(alignment: .topTrailing) {
-                if badge > 0 {
-                    Circle().fill(Color.accentColor).frame(width: 8, height: 8)
-                        .overlay(Circle().strokeBorder(Color(nsColor: .windowBackgroundColor), lineWidth: 1.5))
-                        .offset(x: -1, y: 3)
-                        .accessibilityHidden(true)
-                }
-            }
-            .frame(maxWidth: .infinity)
-            .listRowInsets(EdgeInsets(top: 2, leading: 0, bottom: 2, trailing: 0))
-            .help(destination.helpText)
-            .accessibilityLabel(badge > 0 ? "\(destination.title), \(badge)" : destination.title)
-    }
-}
-
-/// Detail-toolbar button that expands the collapsed rail. Shown only while collapsed: it replaces the system sidebar
-/// toggle (removed from the rail's column), and keeps the unified toolbar so nothing sits under the window buttons.
-struct RailToggleItem: ToolbarContent {
+/// The toolbar's sidebar button, in the system's place: over the sidebar while it is open, at the start of the detail's
+/// toolbar while it is hidden or a rail (which is too narrow to hold it). It replaces the system toggle, whose click
+/// arrives as a split-view write-back and so cannot be told from the framework re-syncing: that one ignored a click just
+/// after a resize, and never answered VoiceOver or the keyboard. This one calls `ShellChrome` directly.
+struct SidebarToggleItem: ToolbarContent {
+    enum Host { case sidebar, detail }
     let layout: AppLayout
-    let collapsed: Bool
+    let host: Host
+    @State private var chrome = ShellChrome.shared
+
+    private var label: String {
+        if ShellChrome.phoneIsSidebar(layout) { return chrome.effectivePhoneHidden(layout) ? tr("Show phone") : tr("Hide phone") }
+        return chrome.isCollapsed(layout) ? tr("Expand sidebar") : tr("Collapse sidebar")
+    }
+    private var shortcut: String { ShellChrome.phoneIsSidebar(layout) ? "⌥⌘S" : "⌃⌘S" }
 
     var body: some ToolbarContent {
-        ToolbarItem(placement: .navigation) {
-            if collapsed {
-                Button { ShellChrome.shared.toggleSidebar(layout) } label: { Image(systemName: "sidebar.left") }
-                    .help("\(tr("Expand sidebar"))  ⌃⌘S").accessibilityLabel(tr("Expand sidebar"))
+        if chrome.isCollapsed(layout) == (host == .detail) {
+            ToolbarItem(placement: host == .detail ? .navigation : .automatic) {
+                Button { chrome.toggleSidebar(layout) } label: { Label(label, systemImage: "sidebar.leading") }
+                    .disabled(ShellChrome.phoneIsSidebar(layout) && !chrome.phoneFits(layout))
+                    .help("\(label)  \(shortcut)")
             }
         }
     }
 }
 
-/// Per-layout minimum widths: the sum of the columns that are on screen plus the narrowest detail that keeps toolbars
-/// and titles unclipped. Settings' inner sidebar collapses to a menu below `SettingsScreen.compactBelow`, so the
+/// Per-layout widths: the sum of the columns that are on screen plus the narrowest detail that keeps toolbars
+/// and titles unclipped. These are the shell's breakpoints (see `ShellChrome.Narrow`): Phone tabs shows the phone from
+/// 1000 pt; Classic shows list + phone from 1160, list alone from 860 (rail + phone from 1024); Grouped shows its full
+/// sidebar from 940; below those the column folds, down to the floor (700 / 724 / 724 / 680). Settings' inner sidebar collapses to a menu below `SettingsScreen.compactBelow`, so the
 /// detail minimum does not have to include it.
 enum LayoutMetrics {
     static let detailMin: CGFloat = 640
@@ -158,8 +249,8 @@ enum LayoutMetrics {
     static let phoneMin: CGFloat = 300, phoneIdeal: CGFloat = 320, phoneMax: CGFloat = 360
     /// Classic's list-only sidebar.
     static let listMin: CGFloat = 220, listIdeal: CGFloat = 240, listMax: CGFloat = 280
-    /// Collapsed icon rail.
-    static let railWidth: CGFloat = 72
+    /// Collapsed icon rail (`SidebarRail`). The window buttons end at 73 pt: any narrower and they touch the divider.
+    static let railWidth: CGFloat = 84
     /// Card margin from every column edge, in every host.
     static let cardInset: CGFloat = 12
     static let inspectorMin = phoneMin

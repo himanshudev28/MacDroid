@@ -85,7 +85,7 @@ internal val extra_hi: Map<String, String> = mapOf(
     "Find DroidDock and turn it on" to "DroidDock खोजें और उसे चालू करें",
     "Finish setting up Bluetooth fallback" to "ब्लूटूथ बैकअप का सेटअप पूरा करें",
     "Five tabs, as before" to "पाँच टैब, पहले की तरह",
-    "Floating glass over a slowly drifting aurora." to "धीरे बहती अरोरा पर तैरता काँच।",
+    "Clear floating glass that bends what's behind it." to "साफ़ तैरता काँच, जो अपने पीछे की चीज़ों को मोड़कर दिखाता है।",
     "Follows your wallpaper (Material You)" to "आपके वॉलपेपर के अनुसार (Material You)",
     "Four tabs. Clipboard opens from Home" to "चार टैब। क्लिपबोर्ड होम से खुलता है",
     "From Mac" to "Mac से",

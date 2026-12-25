@@ -121,6 +121,7 @@ internal fun HomeTab(
     val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val entrance = rememberDockEntrance("home")
 
+    val stage = com.droiddock.app.ui.components.rememberListStage()
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(
@@ -130,7 +131,7 @@ internal fun HomeTab(
             bottom = shell.calculateBottomPadding() + sp.xl,
         ),
         verticalArrangement = Arrangement.spacedBy(sp.m),
-    ) {
+    ) { with(stage.scope(this)) {
         item(key = "hero", contentType = "hero") {
             Box(dockItemAnimation().dockStagger(entrance, 0)) { ConnectionHeroCard(
                 connected = connected, isPaused = isPaused, paired = paired,
@@ -176,7 +177,7 @@ internal fun HomeTab(
                 ) }
             }
         }
-    }
+    } }
 }
 
 @Composable
@@ -324,7 +325,7 @@ private fun QuickAction(icon: ImageVector, label: String, modifier: Modifier = M
                 .size(64.dp)
                 .then(
                     (if (DockTheme.shapes.control == CircleShape) CircleShape else DockTheme.shapes.control).let { sh ->
-                        if (frostActive()) Modifier.glassControl(sh, DockTheme.colors.raised.copy(alpha = 0.62f))
+                        if (frostActive()) Modifier.glassControl(sh, com.droiddock.app.ui.theme.glass.glassControlFill(1f))
                         else Modifier.clip(sh).background(DockTheme.colors.raised)
                     }
                 )

@@ -52,7 +52,10 @@ class SnapshotNAVTest {
             DroidDockTheme(
                 appearance = Appearance(style = style, layout = layout, themeMode = if (dark) ThemeMode.DARK else ThemeMode.LIGHT),
                 dynamicColor = false,
-            ) { body() }
+            ) {
+                // Final frame of the entrance motion, not frame zero (rows fade and slide in; frame zero is an empty card).
+                androidx.compose.runtime.CompositionLocalProvider(com.droiddock.app.ui.theme.LocalDockMotion provides com.droiddock.app.ui.theme.LocalDockMotion.current.snapped()) { body() }
+            }
         }
     }
 

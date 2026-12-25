@@ -225,6 +225,7 @@ struct LinkSecurityRow: View {
                     Button(tr("Allow")) { Task { await model.allowPlain() } }
                 }
             }
+            PortInUseNotice()
         }
         .task(id: model.wifi) {
             status = (try? await Core.shared.tlsStatus()) ?? TlsStatus()

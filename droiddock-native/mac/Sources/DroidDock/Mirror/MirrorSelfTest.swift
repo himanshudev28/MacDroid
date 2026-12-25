@@ -14,6 +14,7 @@ enum DDSelfTest {
                 MirrorSession.shared.debugShowSynthetic()
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
                     print("WINDOW \(MirrorSession.shared.debugWindowNumber)"); fflush(stdout)
+                    if ProcessInfo.processInfo.environment["DD_UI_PROBE"] != nil { MirrorSession.shared.debugProbe() }
                 }
             }
             return true

@@ -85,7 +85,7 @@ internal val extra_id: Map<String, String> = mapOf(
     "Find DroidDock and turn it on" to "Temukan DroidDock lalu aktifkan",
     "Finish setting up Bluetooth fallback" to "Selesaikan pengaturan cadangan Bluetooth",
     "Five tabs, as before" to "Lima tab, seperti sebelumnya",
-    "Floating glass over a slowly drifting aurora." to "Kaca melayang di atas aurora yang bergerak perlahan.",
+    "Clear floating glass that bends what's behind it." to "Kaca melayang yang bening dan membiaskan apa pun di belakangnya.",
     "Follows your wallpaper (Material You)" to "Mengikuti wallpaper Anda (Material You)",
     "Four tabs. Clipboard opens from Home" to "Empat tab. Papan klip dibuka dari Beranda",
     "From Mac" to "Dari Mac",

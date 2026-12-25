@@ -126,7 +126,7 @@ struct MirrorScreen: View {
                             Text(tr("This window")).tag(true)
                         }.pickerStyle(.segmented).labelsHidden().fixedSize().disabled(link == .adbWindow)
                     }
-                } header: { Text(tr("Connection")) } footer: { Text(connectionFooter) }
+                } header: { Text(tr("Connection")) } footer: { Text(connectionFooter).ddFormFooter() }
             }
 
             MirrorQualitySection(showAdvanced: $showAdvanced)
@@ -158,6 +158,7 @@ struct MirrorScreen: View {
         } header: { Text(tr("Android layout")) } footer: {
             Text(unsupported ? tr("scrcpy {v} can't create virtual displays; this applies from 3.0 onward.", ["v": tools.scrcpyVersion ?? "?"])
                              : tr("Which layout Android serves on the virtual display. Takes effect the next time you start desktop mode or open an app on this Mac."))
+                .ddFormFooter()
         }
     }
 

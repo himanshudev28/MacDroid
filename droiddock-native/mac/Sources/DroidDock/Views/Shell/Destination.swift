@@ -43,7 +43,7 @@ enum Destination: String, CaseIterable, Identifiable, Hashable, Sendable {
         case .files: "folder"
         case .photos: "photo.on.rectangle"
         case .media: "music.note"
-        case .clipboard: "doc.on.clipboard"
+        case .clipboard: "clipboard"
         case .transfers: "arrow.up.arrow.down"
         case .settings: "gearshape"
         }
@@ -97,7 +97,7 @@ enum AppLayout: String, CaseIterable, Identifiable, Sendable {
     /// One line for the layout picker.
     var summary: String {
         switch self {
-        case .phoneTabs: tr("Your phone on the left, five tabs along the top.")
+        case .phoneTabs: tr("Your phone on the left, six tabs along the top.")
         case .classic: tr("A Finder-style sidebar with your phone at the top. Its card opens in a side panel.")
         case .grouped: tr("A compact phone header, live tiles for your inbox, and folding groups.")
         case .minimal: tr("No sidebar. Your phone sits in the toolbar and a floating dock takes you anywhere.")

@@ -244,7 +244,7 @@ private struct LayoutTile: View {
             }
         }
         .buttonStyle(PressableButtonStyle())   // tile-like custom button: press 0.97
-        .onHover { h in withDDAnimation(Motion.hover) { hovering = h } }
+        .onHover { h in withDDHover(entering: h) { hovering = h } }
         .ddAnimation(Motion.select, value: selected)
         .help(layout.summary)
         .accessibilityLabel(layout.title)

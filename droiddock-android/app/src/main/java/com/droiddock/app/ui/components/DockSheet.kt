@@ -2,6 +2,7 @@ package com.droiddock.app.ui.components
 
 import com.droiddock.app.ui.theme.glass.frostActive
 import com.droiddock.app.ui.theme.glass.frosted
+import com.droiddock.app.ui.theme.sheetOpenFor
 import android.view.ViewGroup
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.core.AnimationSpec
@@ -43,6 +44,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
@@ -56,6 +58,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.window.Dialog
+import kotlin.math.roundToInt
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
 import kotlinx.coroutines.Job
@@ -125,20 +128,14 @@ fun DockSheet(
     var settleJob by remember { mutableStateOf<Job?>(null) }
     val pastThreshold = remember { booleanArrayOf(false) }
 
-    // Per signature: INSTRUMENT snaps up crisply (critically damped, stiff); BLOCKS overshoots a touch (its pop);
-    // SHELF glides with no bounce; DEPTH keeps the personality's sheet spring.
+    // Per signature (see DockMotion.sheetOpenFor): INSTRUMENT snaps, BLOCKS overshoots, SHELF glides, DEPTH springs.
     val sheetSig = DockTheme.signature
-    val openSpec: AnimationSpec<Float> = if (!motion.enabled) snap() else spring(
-        dampingRatio = when {
-            sheetSig == com.droiddock.app.ui.theme.DockSignature.INSTRUMENT || sheetSig == com.droiddock.app.ui.theme.DockSignature.SHELF -> 1f
-            sheetSig == com.droiddock.app.ui.theme.DockSignature.BLOCKS -> minOf(motion.spatialDamping, 0.72f)
-            motion.stretchy -> 0.7f; motion.spatialDamping >= 1f -> 1f; else -> 0.85f
-        },
-        stiffness = if (sheetSig == com.droiddock.app.ui.theme.DockSignature.INSTRUMENT) motion.spatialStiffness * 2.2f else motion.spatialStiffness,
-        visibilityThreshold = 0.5f,
-    )
-    val closeSpec: AnimationSpec<Float> =
-        if (!motion.enabled) snap() else spring(1f, motion.spatialStiffness * 1.6f, 0.5f)
+    val openSpec: AnimationSpec<Float> = motion.sheetOpenFor(sheetSig)
+    val closeSpec: AnimationSpec<Float> = motion.sheetClose(0.5f)
+    // Liquid Glass on Android 12+: the system blurs everything behind the sheet's window, and the sheet thins to a
+    // translucent pane over it. Off (false) on every other style, tier and device: the sheet stays near-opaque.
+    val blurBehind = com.droiddock.app.ui.theme.glass.rememberWindowBlurAllowed()
+    val blurMax = with(density) { 26.dp.roundToPx() }
     val rubberDim = with(density) { 140.dp.toPx() }
 
     suspend fun dismissNow(v: Float) {
@@ -239,6 +236,17 @@ fun DockSheet(
                 animate(backProgress, 0f, 0f, openSpec) { x, _ -> backProgress = x }
             }
         }
+        if (blurBehind && window != null) {
+            // The blur follows the sheet in seven steps (each step is a window-attribute change, so not per frame):
+            // it deepens as the sheet rises and clears as it is dragged or swiped away.
+            LaunchedEffect(window, blurMax) {
+                snapshotFlow {
+                    val h = sheetH.toFloat().coerceAtLeast(1f)
+                    val shown = (1f - (raw / h).coerceIn(0f, 1f)) * enter.coerceIn(0f, 1f) * (1f - 0.5f * backProgress)
+                    (shown.coerceIn(0f, 1f) * 6f).roundToInt()
+                }.collect { step -> com.droiddock.app.ui.theme.glass.setBlurBehind(window, blurMax * step / 6) }
+            }
+        }
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val screenW = constraints.maxWidth.toFloat()
             val screenH = constraints.maxHeight.toFloat()
@@ -248,7 +256,7 @@ fun DockSheet(
                 snapshotFlow { sheetH }.first { it > 0 }
                 if (origin != null) {
                     raw = 0f
-                    animate(0f, 1f, 0f, if (!motion.enabled) snap() else spring(motion.spatialDamping.coerceAtLeast(0.8f), motion.spatialStiffness)) { x, _ -> enter = x }
+                    animate(0f, 1f, 0f, motion.sheetOpen()) { x, _ -> enter = x }
                 } else {
                     animate(sheetH.toFloat() + 1f, 0f, 0f, openSpec) { x, _ -> raw = x }
                 }
@@ -258,11 +266,11 @@ fun DockSheet(
             Box(
                 Modifier
                     .fillMaxSize()
-                    .graphicsLayer {
+                    // Drawn at its opacity: as a layer's alpha it cost a full-screen buffer on every frame of the drag.
+                    .drawBehind {
                         val h = sheetH.toFloat().coerceAtLeast(1f)
-                        alpha = 0.40f * (1f - (raw / h).coerceIn(0f, 1f)) * enter.coerceIn(0f, 1f) * (1f - 0.5f * backProgress)
+                        drawRect(Color.Black, alpha = 0.40f * (1f - (raw / h).coerceIn(0f, 1f)) * enter.coerceIn(0f, 1f) * (1f - 0.5f * backProgress))
                     }
-                    .background(Color.Black)
                     .pointerInput(Unit) { detectTapGestures { requestDismiss() } },
             )
 
@@ -291,9 +299,13 @@ fun DockSheet(
                         alpha = if (origin != null) minOf(1f, e * 2.2f) else 1f
                     }
                     .then(
-                        // Sheets stay on the plain tint path (Backdrop sheet crash): frosted, but
-                        // never below 88% opaque, since moving content sits right behind them.
-                        if (frostActive()) Modifier.frosted(DockTheme.shapes.sheet, DockTheme.colors.raised, minAlpha = 0.88f)
+                        // A sheet is another window, so it cannot sample the page. With the system
+                        // blurring behind the window it is a translucent pane; without, it is never below 88% opaque,
+                        // since unblurred content sits right behind it.
+                        if (frostActive()) Modifier.frosted(
+                            DockTheme.shapes.sheet, DockTheme.colors.raised, floating = true,
+                            minAlpha = if (blurBehind) 0.66f else 0.88f,
+                        )
                         else Modifier.clip(DockTheme.shapes.sheet).background(DockTheme.colors.raised)
                     )
                     .nestedScroll(nested)
@@ -323,7 +335,7 @@ fun DockSheet(
 
 /**
  * The stock Material bottom sheet, kept as a fallback for [DockSheet]. ALWAYS the plain (opaque, tonal) path, even in Liquid Glass:
- * Backdrop's documented RenderThread crash is tied to glass bottom sheets, so
+ * A live blur in another window is a known way to crash the RenderThread on some drivers, so
  * sheets stay solid until verified on device (ANDROID-UPGRADE.md).
  *
  * @param fullHeight Hub destinations open full height; pickers stay partial.

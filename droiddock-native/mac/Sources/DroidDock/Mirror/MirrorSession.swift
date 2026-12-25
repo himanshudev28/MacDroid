@@ -491,34 +491,96 @@ final class MirrorSession {
         }
     }
 
-    /// Last decoded frame -> PNG -> `Pictures/DroidDock` via the core.
-    func screenshot() { grabFrame() }
+    /// The picture as it is right now, or nil before the first frame.
+    func currentStill() -> MirrorStill? {
+        guard phase == .live, let pb = decoder.lastPixelBuffer else { return nil }
+        return MirrorStill(pixelBuffer: pb, rotation: rotation, crop: Double(cropScale), jpeg: isCamera)
+    }
+
+    /// Last decoded frame -> PNG -> `Pictures/DroidDock` via the core. `still`: a frame already taken (the still
+    /// button takes it on mouse-down, so a click saves the frame the user saw).
+    func screenshot(_ still: MirrorStill? = nil) { grabFrame(still) }
 
     /// Camera stills are JPEG (Camera.app-like), screen captures PNG.
-    private func grabFrame() {
-        guard let pb = decoder.lastPixelBuffer else { say(tr("Nothing to capture yet")); return }
-        let jpeg = isCamera
-        let rot = rotation
-        let crop = Double(cropScale)
+    private func grabFrame(_ taken: MirrorStill? = nil) {
+        guard let still = taken ?? currentStill() else { say(tr("Nothing to capture yet")); return }
         Task.detached {
-            var ci = CIImage(cvPixelBuffer: pb)
-            // Upright, and never mirrored (the front preview is mirrored, the saved photo is not).
-            switch rot { case 90: ci = ci.oriented(.right); case 180: ci = ci.oriented(.down); case 270: ci = ci.oriented(.left); default: break }
-            if crop > 1.001 {
-                let e = ci.extent, w = e.width / crop, h = e.height / crop
-                ci = ci.cropped(to: CGRect(x: e.midX - w / 2, y: e.midY - h / 2, width: w, height: h))
-            }
-            let cs = CGColorSpace(name: CGColorSpace.sRGB)!
-            let rep = jpeg
-                ? CIContext().jpegRepresentation(of: ci, colorSpace: cs, options: [kCGImageDestinationLossyCompressionQuality as CIImageRepresentationOption: 0.92])
-                : CIContext().pngRepresentation(of: ci, format: .RGBA8, colorSpace: cs)
-            guard let png = rep else { await self.say(tr("Nothing to capture yet")); return }
+            guard let data = still.data() else { await self.say(tr("Nothing to capture yet")); return }
             do {
-                let path = try await Core.shared.mirrorSaveCapture(png, ext: jpeg ? "jpg" : "png")
+                let path = try await Core.shared.mirrorSaveCapture(data, ext: still.ext)
                 await self.say(tr("Saved {name}", ["name": (path as NSString).lastPathComponent]))
             } catch { await self.say(error.localizedDescription) }
         }
     }
+
+    /// Counts ⇧⌘C presses, so a slow encode never lands over a later one.
+    @ObservationIgnored private var copyRequest = 0
+
+    /// ⇧⌘C: the picture onto the Mac clipboard, as the image itself (paste into a chat, a note, a document).
+    func copyStill() {
+        guard let still = currentStill() else { say(tr("Nothing to capture yet")); return }
+        copyRequest += 1
+        let request = copyRequest
+        // A large frame takes a moment to encode. Whatever reaches the clipboard meanwhile (text copied in another
+        // app, a clip from the phone) is newer than this press and must not be replaced by it.
+        let clipboardAsOf = NSPasteboard.general.changeCount
+        Task.detached {
+            guard let data = still.data() else { await self.say(tr("Nothing to capture yet")); return }
+            let tiff = NSImage(data: data)?.tiffRepresentation
+            await MainActor.run {
+                let pb = NSPasteboard.general
+                guard request == self.copyRequest, pb.changeCount == clipboardAsOf else { return }
+                let item = NSPasteboardItem()
+                item.setData(data, forType: still.pasteboardType)
+                if let tiff { item.setData(tiff, forType: .tiff) }
+                pb.clearContents()
+                pb.writeObjects([item])
+                self.say(tr("Copied"))
+            }
+        }
+    }
+
+    // MARK: Files dropped on the picture
+
+    /// True while a file drag hovers the picture (the stage draws the drop highlight).
+    var dropTargeted = false
+    @ObservationIgnored private var toastRelay: Task<Void, Never>?
+
+    /// Files dropped on the picture go to the phone's Downloads, the same way as a drop on the phone card or Transfers.
+    func filesDropped(_ urls: [URL]) {
+        let files = urls.filter { $0.isFileURL }
+        guard !files.isEmpty else { return }
+        guard AppModel.shared.isConnected else { say(tr("No phone linked")); return }
+        if placement == .popout { say(tr("Sending…")); relayToasts() }
+        ShellActions.sendFiles(files)
+    }
+
+    /// Toasts only render in the main window, which may be closed or behind: while a dropped file is on its way, show
+    /// them in the pop-out's title strip too. Ends with the "sent" toast, or after three minutes.
+    private func relayToasts() {
+        var seen = Set(AppModel.shared.toasts.map(\.id))
+        toastRelay?.cancel()
+        toastRelay = Task { [weak self] in
+            let deadline = ContinuousClock.now + .seconds(180)
+            while !Task.isCancelled, ContinuousClock.now < deadline {
+                try? await Task.sleep(for: .milliseconds(250))
+                guard let self, self.placement == .popout else { return }
+                for t in AppModel.shared.toasts where !seen.contains(t.id) {
+                    seen.insert(t.id)
+                    self.say(t.text)
+                    if t.kind == .ok { return }
+                }
+            }
+        }
+    }
+
+    // MARK: Pop-out window commands (`MirrorCommand`)
+
+    /// The pop-out can be resized and moved by us (it is not in full screen).
+    var canResizeWindow: Bool { controller?.canResize ?? false }
+    var windowDock: MirrorDock { controller?.dock ?? [] }
+    func windowStep(_ step: MirrorWindowController.SizeStep) { controller?.step(step) }
+    func toggleWindowDock(_ side: MirrorDock) { controller?.toggleDock(side) }
 
     // MARK: Core events
 
@@ -587,6 +649,8 @@ final class MirrorSession {
         info = nil
         controlHint = false
         audioExpected = false
+        dropTargeted = false
+        toastRelay?.cancel(); toastRelay = nil
         resetViewerPause()
         decoder.reset()
         renderer.flush()
@@ -648,6 +712,82 @@ extension MirrorSession {
         }
     }
     func debugShowControlHint() { controlHint = true }
+
+    /// DD_SELFTEST=ui DD_UI_PROBE=1: prints what the commands menu offers and checks a still end to end (encode, the
+    /// temporary file a drag-out carries, the drag image), without touching the pointer or the clipboard.
+    func debugProbe() {
+        Task {
+            // The synthetic frames are still decoding at launch: wait for the first picture.
+            for _ in 0..<50 where decoder.lastPixelBuffer == nil { try? await Task.sleep(for: .milliseconds(100)) }
+            debugProbeNow()
+        }
+    }
+
+    private func debugProbeNow() {
+        for item in MirrorMenu.make().items {
+            if item.isSeparatorItem { print("PROBE menu ---"); continue }
+            let key = MirrorCommand.allCases.first { menuTitle($0) == item.title }?.key?.display ?? ""
+            print("PROBE menu \(item.state == .on ? "✓" : " ") \(item.title)  \(key)")
+        }
+        if let still = currentStill() {
+            let data = still.data()
+            let url = still.fileURL()
+            let img = still.preview(maxSide: 150, scale: 2)
+            print("PROBE still bytes=\(data?.count ?? -1) png=\(data?.prefix(4).elementsEqual([0x89, 0x50, 0x4E, 0x47]) ?? false) file=\(url?.path ?? "nil") preview=\(img.map { "\($0.size)" } ?? "nil")")
+            if let url { try? FileManager.default.removeItem(at: url) }
+        } else { print("PROBE still none") }
+        // Which view gets the pointer: the picture itself (⌥-drag, file drops) and the still button's drag handle.
+        if let v = MirrorSurfaceView.current, let content = v.window?.contentView {
+            let mid = v.convert(NSPoint(x: v.bounds.midX, y: v.bounds.midY), to: nil)
+            let hit = content.hitTest(content.superview?.convert(mid, from: nil) ?? mid)
+            print("PROBE picture hit=\(hit.map { String(describing: type(of: $0)) } ?? "nil") isSurface=\(hit === v) dragTypes=\(v.registeredDraggedTypes.map(\.rawValue)) movesWindow=\(v.mouseDownCanMoveWindow)")
+        }
+        filesDropped([URL(fileURLWithPath: "/tmp/does-not-matter.txt")])
+        print("PROBE drop note=\(note ?? "nil") dock=\(windowDock.rawValue) canResize=\(canResizeWindow)")
+        fflush(stdout)
+        Task { await debugProbePointer() }
+    }
+
+    /// Synthetic mouse events, posted to this process only (the real pointer and other apps are not involved), with
+    /// the drag-out in dry-run: an ⌥-drag on the picture, then a drag and a click on the capsule's still button.
+    private func debugProbePointer() async {
+        MirrorStillDrag.dryRun = true
+        controller?.chrome.hold(true)          // the capsule hides (and stops taking the pointer) when idle
+        try? await Task.sleep(for: .milliseconds(400))
+        func post(_ type: NSEvent.EventType, _ p: NSPoint, _ w: NSWindow, _ flags: NSEvent.ModifierFlags = []) async {
+            if let e = NSEvent.mouseEvent(with: type, location: p, modifierFlags: flags, timestamp: ProcessInfo.processInfo.systemUptime,
+                                          windowNumber: w.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: type == .leftMouseUp ? 0 : 1) {
+                NSApp.postEvent(e, atStart: false)
+            }
+            try? await Task.sleep(for: .milliseconds(60))
+        }
+        func drag(_ from: NSPoint, in w: NSWindow, flags: NSEvent.ModifierFlags = [], distance: CGFloat) async {
+            await post(.leftMouseDown, from, w, flags)
+            var p = from
+            for _ in 0..<4 where distance > 0 { p.x += distance / 4; p.y += distance / 8; await post(.leftMouseDragged, p, w, flags) }
+            await post(.leftMouseUp, p, w, flags)
+        }
+        if let v = MirrorSurfaceView.current, let w = v.window {
+            let mid = v.convert(NSPoint(x: v.bounds.midX, y: v.bounds.midY), to: nil)
+            await drag(mid, in: w, flags: .option, distance: 40)
+            print("PROBE option-drag on picture -> \(MirrorStillDrag.dryRuns.last ?? "no drag")")
+        }
+        if let chrome = controller?.chrome, let bar = chrome.barPanel, let root = bar.contentView, !chrome.stillButtonFrame.isEmpty {
+            let f = chrome.stillButtonFrame
+            let mid = root.convert(NSPoint(x: f.midX, y: root.isFlipped ? f.midY : root.bounds.height - f.midY), to: nil)
+            let before = MirrorStillDrag.dryRuns.count
+            await drag(mid, in: bar, distance: 40)
+            print("PROBE drag from still button -> \(MirrorStillDrag.dryRuns.count > before ? MirrorStillDrag.dryRuns.last! : "no drag")")
+            note = nil
+            await drag(mid, in: bar, distance: 0)
+            try? await Task.sleep(for: .milliseconds(600))
+            print("PROBE click on still button -> drags=\(MirrorStillDrag.dryRuns.count - before) trace=\(MirrorStillDrag.debugTrace) pressed=\(chrome.stillPressed) frame=\(f)")
+        } else { print("PROBE still button frame unknown") }
+        MirrorStillDrag.dryRun = false
+        // DD_UI_PROBE=drop: leave the file-drop highlight up, to be looked at.
+        if ProcessInfo.processInfo.environment["DD_UI_PROBE"] == "drop" { dropTargeted = true }
+        fflush(stdout)
+    }
     var debugWindowNumber: Int { controller?.windowNumber ?? 0 }
 }
 #endif

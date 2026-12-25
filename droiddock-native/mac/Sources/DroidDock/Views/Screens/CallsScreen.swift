@@ -1,8 +1,8 @@
 import AppKit
 import SwiftUI
 
-/// Calls: dialer, quick-dial from contacts, and live call controls. The old UI had no call log and the phone
-/// link exposes none, so this does not pretend to (see CallsView.tsx). Shell-agnostic (ARCHITECTURE.md §K).
+/// Calls: dialer, recent calls (when the phone offers its call history, cap `calllog`), quick-dial from contacts, and
+/// live call controls. Shell-agnostic (ARCHITECTURE.md §K).
 struct CallsScreen: View {
     @Environment(AppModel.self) private var model
     @State private var contacts = ContactsStore.shared
@@ -22,8 +22,10 @@ struct CallsScreen: View {
                 EmptyState.disconnected(feature: tr("calls"))
             } else {
                 HSplitView {
-                    dialer.frame(minWidth: 300, idealWidth: 320, maxWidth: 380)
-                    quickDial.frame(minWidth: 280)
+                    dialer.splitPaneInset().frame(minWidth: 300, idealWidth: 320, maxWidth: 380)
+                    // Recents (the phone's call history) | Contacts; typing a number or a search shows contact matches.
+                    CallsSideColumn(searching: !query.isEmpty, onCall: call, onUseNumber: { number = $0 }) { quickDial }
+                        .splitPaneInset().frame(minWidth: 280)
                 }
             }
         }

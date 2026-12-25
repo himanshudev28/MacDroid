@@ -85,7 +85,7 @@ internal val extra_bn: Map<String, String> = mapOf(
     "Find DroidDock and turn it on" to "DroidDock খুঁজে চালু করুন",
     "Finish setting up Bluetooth fallback" to "ব্লুটুথ ব্যাকআপের সেটআপ শেষ করুন",
     "Five tabs, as before" to "আগের মতো পাঁচটি ট্যাব",
-    "Floating glass over a slowly drifting aurora." to "ধীরে ভেসে চলা অরোরার উপর ভাসমান কাচ।",
+    "Clear floating glass that bends what's behind it." to "স্বচ্ছ ভাসমান কাচ, যা পেছনের সবকিছুকে বাঁকিয়ে দেখায়।",
     "Follows your wallpaper (Material You)" to "আপনার ওয়ালপেপার অনুসরণ করে (Material You)",
     "Four tabs. Clipboard opens from Home" to "চারটি ট্যাব। ক্লিপবোর্ড হোম থেকে খোলে",
     "From Mac" to "Mac থেকে",

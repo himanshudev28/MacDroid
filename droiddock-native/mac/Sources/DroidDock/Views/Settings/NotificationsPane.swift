@@ -89,6 +89,7 @@ struct NotificationsSettingsPane: View {
                                 symbol: "arrow.triangle.2.circlepath", tint: Color(nsColor: .systemGreen), isOn: model.cfg(\.syncNotifDismissals, "syncNotifDismissals"))
                 DescribedToggle(tr("Open app on notification click"), detail: tr("Clicking a banner opens that conversation on your phone in a pop-up, or the Mac app you chose below."),
                                 symbol: "cursorarrow.click", tint: Color(nsColor: .systemBlue), isOn: $openOnClick)
+                HideBannerContentToggle()
                 DescribedToggle(tr("Low battery alerts"), detail: tr("One banner when the phone falls below the threshold while off the charger."),
                                 symbol: "battery.25percent", tint: Color(nsColor: .systemYellow), isOn: model.cfg(\.lowBatteryAlert, "lowBatteryAlert"))
                 if c.lowBatteryAlert {
@@ -135,6 +136,7 @@ struct NotificationsSettingsPane: View {
                     .disabled(callAlert == "off")
                 DescribedToggle(tr("Answer on speaker"), detail: tr("When you answer from the Mac, the call switches to the phone's speaker."),
                                 symbol: "speaker.wave.2.fill", tint: Color(nsColor: .systemBlue), isOn: $answerOnSpeaker)
+                PauseMediaOnCallToggle()
             }
 
             DDSection(tr("App notifications"), symbol: "square.grid.2x2",

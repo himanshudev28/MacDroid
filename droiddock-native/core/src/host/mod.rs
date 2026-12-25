@@ -196,3 +196,58 @@ impl Opener {
 pub fn is_dev() -> bool {
     std::env::var_os("DD_DEV").is_some()
 }
+
+/// A host for tests: an [`AppHandle`] whose events are recorded instead of
+/// crossing the C ABI.
+#[cfg(test)]
+pub(crate) mod testing {
+    use super::*;
+    use serde_json::Value;
+    use std::ffi::{c_char, c_void, CStr};
+    use std::sync::Mutex;
+
+    #[derive(Clone, Copy)]
+    pub(crate) struct Events(&'static Mutex<Vec<(String, Value)>>);
+
+    impl Events {
+        /// Payloads of every `name` event so far, oldest first.
+        pub fn all(&self, name: &str) -> Vec<Value> {
+            self.0.lock().unwrap().iter().filter(|(n, _)| n == name).map(|(_, v)| v.clone()).collect()
+        }
+
+        /// The `nth` (1-based) `name` event, waiting up to 5 s for it.
+        pub async fn wait(&self, name: &str, nth: usize) -> Value {
+            for _ in 0..500 {
+                if let Some(v) = self.all(name).into_iter().nth(nth - 1) {
+                    return v;
+                }
+                tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+            }
+            panic!("no {name} event #{nth}; got {:?}", self.0.lock().unwrap());
+        }
+    }
+
+    unsafe extern "C" fn record(ctx: *mut c_void, name: *const c_char, payload: *const c_char) {
+        // SAFETY: `ctx` is the leaked list below; both strings are valid for the call.
+        let (list, name, payload) = unsafe {
+            (&*ctx.cast::<Mutex<Vec<(String, Value)>>>(), CStr::from_ptr(name), CStr::from_ptr(payload))
+        };
+        let payload = serde_json::from_slice(payload.to_bytes()).unwrap_or(Value::Null);
+        list.lock().unwrap().push((name.to_string_lossy().into_owned(), payload));
+    }
+
+    /// A handle with the default settings managed; tests add what else they use.
+    pub(crate) fn recording_app() -> (AppHandle, Events) {
+        // Leaked: background work may emit after the test is over.
+        let list: &'static Mutex<Vec<(String, Value)>> = Box::leak(Box::default());
+        let cbs = DdCallbacks {
+            ctx: std::ptr::from_ref(list).cast_mut().cast(),
+            on_event: Some(record),
+            on_frame: None,
+            on_result: None,
+        };
+        let app = AppHandle::new(cbs, std::env::temp_dir().join("droiddock-core-tests"), "test".into(), "0".into());
+        app.manage(crate::AppState { config: Mutex::new(crate::config::Config::default()) });
+        (app, Events(list))
+    }
+}

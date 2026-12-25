@@ -112,6 +112,8 @@ class MainActivity : ComponentActivity() {
         // Coming to the foreground ends any long reconnect backoff.
         ConnectionManager.wake(applicationContext)
         com.droiddock.app.ui.theme.glass.GlassKillSwitch.onStart(applicationContext)
+        // Battery saver, heat, contrast: read once per visit, so a surface never changes material while it is looked at.
+        com.droiddock.app.ui.theme.glass.GlassConditions.refresh(applicationContext)
     }
 
     override fun onStop() {

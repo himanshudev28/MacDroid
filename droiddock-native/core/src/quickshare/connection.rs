@@ -53,14 +53,20 @@ const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(30);
 /// stops reading must not pin the connection.
 const WRITE_TIMEOUT: Duration = Duration::from_secs(30);
 
-/// Sum of the announced file sizes, refusing negative sizes and overflow.
+/// Largest total believed (2^53 bytes, 9 petabytes): whole numbers up to here
+/// are exact as doubles, which is how the UI reads them. Any device nearby can
+/// announce a size, and one near `i64::MAX` used to end the app there.
+const MAX_TOTAL: i64 = 1 << 53;
+
+/// Sum of the announced file sizes, refusing negative sizes, overflow and
+/// anything over [`MAX_TOTAL`].
 fn total_size(files: &[IncomingFile]) -> Res<i64> {
     let mut total: i64 = 0;
     for f in files {
         if f.size < 0 {
             return Err("the sender announced a negative file size".into());
         }
-        total = total.checked_add(f.size).ok_or("the announced file sizes are too large")?;
+        total = total.checked_add(f.size).filter(|t| *t <= MAX_TOTAL).ok_or("the announced file sizes are too large")?;
     }
     Ok(total)
 }
@@ -580,6 +586,9 @@ mod tests {
         let f = |size: i64| IncomingFile { name: "a".into(), size, mime: String::new() };
         assert_eq!(total_size(&[f(3), f(4)]).unwrap(), 7);
         assert!(total_size(&[f(i64::MAX), f(1)]).is_err(), "overflow is refused");
+        assert!(total_size(&[f(i64::MAX)]).is_err(), "one absurd size is refused too");
+        assert_eq!(total_size(&[f(MAX_TOTAL)]).unwrap(), MAX_TOTAL);
+        assert!(total_size(&[f(MAX_TOTAL), f(1)]).is_err());
         assert!(total_size(&[f(5), f(-1)]).is_err(), "negative size is refused");
     }
 

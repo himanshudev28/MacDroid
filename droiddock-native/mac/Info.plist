@@ -43,6 +43,12 @@
       <key>NSSendFileTypes</key><array><string>public.item</string></array>
     </dict>
     <dict>
+      <key>NSMenuItem</key><dict><key>default</key><string>Open on Phone</string></dict>
+      <key>NSMessage</key><string>openOnPhone</string>
+      <key>NSPortName</key><string>DroidDock</string>
+      <key>NSSendTypes</key><array><string>NSStringPboardType</string><string>NSURLPboardType</string><string>public.url</string></array>
+    </dict>
+    <dict>
       <key>NSMenuItem</key><dict><key>default</key><string>Ring My Phone</string></dict>
       <key>NSMessage</key><string>ringMyPhone</string>
       <key>NSPortName</key><string>DroidDock</string>
@@ -53,7 +59,7 @@
   <key>NSBonjourServices</key>
   <array><string>_droiddock._tcp</string><string>_FC9F5ED42C8A._tcp</string></array>
   <key>NSAppleEventsUsageDescription</key>
-  <string>DroidDock asks other apps (for example your music player) what is playing so it can show it on your phone.</string>
+  <string>DroidDock asks your music player what is playing so it can show it on your phone and pause it for a phone call, and reads the page in your browser only when you ask to open it on your phone.</string>
   <key>NSDesktopFolderUsageDescription</key>
   <string>DroidDock reads this folder so your paired phone can browse and download from the folders you shared in Settings › Mac files.</string>
   <key>NSDocumentsFolderUsageDescription</key>

@@ -171,6 +171,7 @@ internal fun SettingsContent(
                 checked = expandNet, onChecked = onExpandNet,
             )
             BluetoothFallbackRows()
+            AutomationRows()
         }
         section(entrance, order++, "phone", t("This phone")) { DeviceIdentityRows() }
         section(entrance, order++, "permissions", t("Permissions")) {

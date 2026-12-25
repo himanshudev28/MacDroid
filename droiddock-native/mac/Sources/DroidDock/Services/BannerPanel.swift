@@ -57,15 +57,15 @@ final class BannerCenter {
         p.alphaValue = 0
         if Motion.systemReduceMotion {
             p.orderFrontRegardless()
-            NSAnimationContext.runAnimationGroup { $0.duration = 0.15; p.animator().alphaValue = 1 }
+            NSAnimationContext.runAnimationGroup { $0.duration = Motion.Panel.reducedFade; p.animator().alphaValue = 1 }
         } else {
             // Like a macOS notification: slide in from just past the right edge while fading in, settling without bounce.
             let home = p.frame.origin
             p.setFrameOrigin(NSPoint(x: home.x + Self.slide, y: home.y))
             p.orderFrontRegardless()
             NSAnimationContext.runAnimationGroup { c in
-                c.duration = 0.38
-                c.timingFunction = CAMediaTimingFunction(controlPoints: 0.16, 1, 0.3, 1)
+                c.duration = Motion.Panel.enterDuration
+                c.timingFunction = Motion.Panel.enterTiming
                 p.animator().setFrame(NSRect(origin: home, size: p.frame.size), display: true)
                 p.animator().alphaValue = 1
             }
@@ -83,8 +83,8 @@ final class BannerCenter {
             let reduce = Motion.systemReduceMotion
             NSAnimationContext.runAnimationGroup({ c in
                 // Exit is quicker than entry and accelerates away to the right (a swipe keeps going the way it was thrown).
-                c.duration = reduce ? 0.15 : (swiped ? 0.2 : 0.26)
-                c.timingFunction = CAMediaTimingFunction(controlPoints: 0.4, 0, 1, 1)
+                c.duration = reduce ? Motion.Panel.reducedFade : (swiped ? Motion.Panel.flickExitDuration : Motion.Panel.exitDuration)
+                c.timingFunction = Motion.Panel.exitTiming
                 if !reduce { p.animator().setFrame(p.frame.offsetBy(dx: Self.slide, dy: 0), display: true) }
                 p.animator().alphaValue = 0
             }, completionHandler: { p.orderOut(nil) })
@@ -100,9 +100,13 @@ final class BannerCenter {
             let h = p.frame.height
             let origin = NSPoint(x: area.maxX - width - 12, y: y - h)
             if p === newest { p.setFrameOrigin(origin) }
+            else if Motion.systemReduceMotion { p.setFrameOrigin(origin) }
             else {
                 NSAnimationContext.runAnimationGroup { c in
-                    c.duration = 0.22; c.timingFunction = CAMediaTimingFunction(name: .easeOut)
+                    // Making room for an arriving banner: the stack moves on the newcomer's own curve, so the two read as
+                    // one motion. Closing a gap after a dismissal: the short reflow.
+                    c.duration = newest == nil ? Motion.Panel.reflowDuration : Motion.Panel.enterDuration
+                    c.timingFunction = newest == nil ? Motion.Panel.reflowTiming : Motion.Panel.enterTiming
                     p.animator().setFrame(NSRect(origin: origin, size: p.frame.size), display: true)
                 }
             }
@@ -117,6 +121,7 @@ final class BannerPanel: NSPanel {
         isOpaque = false; backgroundColor = .clear; hasShadow = true
         level = .statusBar; collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
         isReleasedWhenClosed = false; hidesOnDeactivate = false
+        sharingType = PrivacyShield.bannerSharingType   // kept out of screen recordings and shares (backstop)
     }
     override var canBecomeKey: Bool { true }   // the reply field needs the keyboard
     override var canBecomeMain: Bool { false }
@@ -146,8 +151,8 @@ final class BannerPanel: NSPanel {
                 onSwipeDismiss?()
             } else {
                 NSAnimationContext.runAnimationGroup { c in
-                    c.duration = Motion.systemReduceMotion ? 0 : 0.28
-                    c.timingFunction = CAMediaTimingFunction(controlPoints: 0.2, 0.9, 0.25, 1)
+                    c.duration = Motion.systemReduceMotion ? 0 : Motion.Panel.springBackDuration
+                    c.timingFunction = Motion.Panel.springBackTiming
                     animator().setFrame(NSRect(x: rest, y: frame.minY, width: frame.width, height: frame.height), display: true)
                     animator().alphaValue = 1
                 }
@@ -176,7 +181,7 @@ final class BannerModel {
     func armTimer(_ f: @escaping () -> Void) { expire = f; rearm() }
     private func rearm() {
         timer?.cancel()
-        let secs = Double(NotifPrefs.bannerSeconds)
+        let secs = n.holdSeconds ?? Double(NotifPrefs.bannerSeconds)   // the link prompt stays for its 30 s offer
         timer = Task { @MainActor [weak self] in
             try? await Task.sleep(for: .seconds(secs))
             if !Task.isCancelled { self?.expire?() }

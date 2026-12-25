@@ -8,6 +8,8 @@ struct DashboardScreen: View {
     @State private var manual = false
     @AppStorage(AppLayout.defaultsKey) private var layoutRaw = AppLayout.phoneTabs.rawValue
     @State private var chrome = ShellChrome.shared
+    /// Columns of the quick-action grid: always a divisor of the six tiles, so no row is left ragged.
+    @State private var actionColumns = 6
 
     private var layout: AppLayout { AppLayout(rawValue: layoutRaw) ?? .phoneTabs }
     /// Is a full phone card on screen next to the dashboard? (phone-tabs' sidebar card, classic's phone panel.)
@@ -49,7 +51,10 @@ struct DashboardScreen: View {
                 Text("DroidDock \(model.appVersion)").font(DD.Font.footnote).foregroundStyle(DD.faint)
             }
             .padding(.horizontal, DD.Space.content).padding(.vertical, DD.Space.content)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            // Capped and centred like a grouped Form: on a wide window the tiles keep their proportions instead of
+            // stretching edge to edge.
+            .frame(maxWidth: DD.Size.paneMaxWidth + DD.Space.content * 2, alignment: .leading)
+            .frame(maxWidth: .infinity)
             .ddAnimation(Motion.state, value: model.isConnected)
         }
     }
@@ -249,7 +254,10 @@ struct DashboardScreen: View {
     private var actions: some View {
         VStack(alignment: .leading, spacing: DD.Space.sm) {
             SectionHeader(tr("Quick actions"))
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 104), spacing: DD.Space.md)], spacing: DD.Space.md) {
+            // Six equal tiles in 6, 3 or 2 columns. An adaptive grid fitted seven columns at the default width and left
+            // a hole at the end of the row; a narrower pane wrapped one orphan tile onto a second row.
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: DD.Space.md), count: actionColumns),
+                      spacing: DD.Space.md) {
                 tile(tr("Send file"), "arrow.up.doc", hint: "⌘U") { ShellActions.pickAndSend() }
                 tile(model.mirror != nil ? tr("Stop mirror") : tr("Mirror"), "rectangle.on.rectangle", hint: "⌘⇧M",
                      isOn: model.mirror != nil) { ShellActions.toggleMirror() }
@@ -259,7 +267,16 @@ struct DashboardScreen: View {
                 tile(tr("Send clipboard"), "doc.on.clipboard", hint: "⌘⇧V") { ShellActions.pushClipboard() }
                 tile(tr("Browse files"), "folder") { model.selection = .files }
             }
+            .onGeometryChange(for: Int.self, of: { Self.actionColumns(for: $0.size.width) }) { n in
+                if n != actionColumns { actionColumns = n }
+            }
         }
+    }
+
+    /// Widest tile count whose tiles stay at least 100 pt wide.
+    private static func actionColumns(for width: CGFloat) -> Int {
+        func fits(_ n: Int) -> Bool { width >= CGFloat(n) * 100 + CGFloat(n - 1) * DD.Space.md }
+        return fits(6) ? 6 : (fits(3) ? 3 : 2)
     }
 
     private func tile(_ title: String, _ symbol: String, hint: String? = nil, isOn: Bool = false,
@@ -297,7 +314,7 @@ struct DashboardScreen: View {
                             } trailing: {
                                 IconButton(systemImage: "xmark", label: tr("Dismiss"), size: 24) { model.dismissNotification(n.key) }
                             }
-                            if i < items.count - 1 { Divider().overlay(DD.line).padding(.leading, 56) }
+                            if i < items.count - 1 { RowSeparator(leading: 58, trailing: 10) }
                         }
                     }
                 }
@@ -355,7 +372,7 @@ private struct DashTileStyle: ButtonStyle {
             .contentShape(shape)
             .opacity(enabled ? 1 : 0.45)
             .onHover { hovering = $0 }
-            .ddAnimation(Motion.hover, value: hovering)
+            .ddHover(hovering)
     }
 }
 

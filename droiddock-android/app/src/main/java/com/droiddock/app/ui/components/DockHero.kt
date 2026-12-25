@@ -1,5 +1,6 @@
 package com.droiddock.app.ui.components
 
+import com.droiddock.app.ui.theme.glass.glassLift
 import com.droiddock.app.ui.theme.glass.frostActive
 import com.droiddock.app.ui.theme.glass.frosted
 import androidx.compose.animation.AnimatedContent
@@ -141,12 +142,10 @@ fun DockHero(
     Column(
         modifier
             .fillMaxWidth()
-            // Content swaps between states change the height (detail line, action): glide it.
-            .animateContentSize(motion.smooth())
             .dockGlow(shape, visible = live || style == UiStyle.LIQUID_GLASS)
-            .then(if (onClick != null) Modifier.clip(shape).dockClickable(tilt = true, onClick = onClick) else Modifier)
+            .then(if (onClick != null) Modifier.glassLift(shape).clip(shape).dockClickable(tilt = true, onClick = onClick) else Modifier)
             .then(
-                if (frostActive()) Modifier.frosted(shape, bg, accent = s.tertiary)
+                if (frostActive()) Modifier.frosted(shape, bg, accent = s.tertiary, lift = onClick == null)
                 else Modifier.clip(shape).background(bg)
                     .then(DockTheme.surfaces.cardBorder?.let { Modifier.border(it, shape) } ?: Modifier)
             )
@@ -164,6 +163,9 @@ fun DockHero(
                     size = androidx.compose.ui.geometry.Size(w, 3.dp.toPx()),
                 )
             }
+            // Content swaps between states change the height (detail line, action): glide it. Inside the surface: this
+            // modifier clips to its bounds, and outside it cut the drop shadow to a rectangle.
+            .animateContentSize(motion.smooth())
             .padding(if (style == UiStyle.REACH) sp.xl else sp.l + sp.xs),
     ) {
         // Top row: device badge, and the battery numeral on the trailing side.
@@ -288,11 +290,14 @@ fun DockHero(
 }
 
 @Composable
-private fun DeviceBadge(icon: ImageVector, live: Boolean, onBg: Color, modifier: Modifier = Modifier) {
+internal fun DeviceBadge(
+    icon: ImageVector, live: Boolean, onBg: Color, modifier: Modifier = Modifier,
+    badgeSize: androidx.compose.ui.unit.Dp? = null,
+) {
     val style = DockTheme.style
     val s = MaterialTheme.colorScheme
     val shape = DockTheme.shapes.deviceBadge
-    val size = if (style == UiStyle.REACH) 64.dp else 56.dp
+    val size = badgeSize ?: if (style == UiStyle.REACH) 64.dp else 56.dp
     val fill: Modifier = when (style) {
         UiStyle.MINIMAL_MONO -> Modifier.border(1.dp, DockTheme.colors.hairline, shape)
         UiStyle.LIQUID_GLASS -> Modifier.background(

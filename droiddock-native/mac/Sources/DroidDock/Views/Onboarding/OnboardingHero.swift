@@ -12,6 +12,8 @@ enum OnboardingMotion {
     static let chipStagger: Double = 0.14
     /// Hold before the first chip leaves. Never 0: a zero-length keyframe yields a NaN transform and AppKit aborts.
     static let chipLeadIn: Double = 0.05
+    /// Hero: the arc between the two devices draws just after they settle.
+    static let arcDraw = Animation.easeOut(duration: 0.35).delay(0.08)
     /// Done: the checkmark stroke draws after the tile lands.
     static let checkDraw = Animation.easeOut(duration: 0.4).delay(0.12)
     /// Done: the dot burst starts as the stroke is halfway.
@@ -78,7 +80,7 @@ struct OnboardingHero: View {
             return
         }
         withAnimation(Motion.state) { devicesIn = true }
-        withAnimation(.easeOut(duration: 0.35).delay(0.08)) { arcDrawn = true }
+        withAnimation(OnboardingMotion.arcDraw) { arcDrawn = true }
         try? await Task.sleep(for: .seconds(OnboardingMotion.heroLead))
         play = true
         for i in Self.items.indices {

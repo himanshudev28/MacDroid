@@ -28,6 +28,8 @@ pub fn on_quit(app: &AppHandle) {
     eprintln!("[shutdown] stopping everything DroidDock started");
     // First: never leave the Mac with a mouse button held down by a phone drag.
     crate::mac_remote::release_all();
+    // Nor with its volume turned down for a phone call this app was following.
+    crate::call_audio::on_quit();
     // The order matters. The Finder volume has to be unmounted while its
     // server still answers: unmounting from a server that is already gone
     // leaves Finder stuck on the volume until a reboot.

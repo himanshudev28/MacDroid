@@ -79,14 +79,18 @@ struct NotificationsScreen: View {
                 OfflineStrip().listRowSeparator(.hidden).listRowInsets(EdgeInsets())
             }
             if stacked {
-                ForEach(groups) { g in groupSection(g) }
+                let all = groups
+                ForEach(all) { g in groupRows(g, isFirst: g.id == all.first?.id) }
             } else {
                 ForEach(visible) { n in rowBlock(n, showApp: true) }
             }
         }
         .listStyle(.inset)
-        // Native inset-list background (like Mail): hiding it left the pinned section headers painting an opaque
-        // controlBackground band over the window colour in light mode.
+        // On the window background, like Messages, Calls, Files and Transfers. With its own opaque background this was
+        // the one white (or near-black) slab in a window whose glass is turned up (Settings > Appearance > Window glass).
+        // The app headers are plain rows, not pinned `Section` headers: a pinned header paints an opaque
+        // controlBackground band across a transparent list.
+        .scrollContentBackground(.hidden)
         .opacity(model.isConnected ? 1 : 0.6)
         .disabled(!model.isConnected)
         .ddAnimation(Motion.expand, value: stacked)
@@ -94,41 +98,45 @@ struct NotificationsScreen: View {
         .ddAnimation(Motion.content, value: visible.map(\.key))   // new / removed notifications ease in and out
     }
 
-    /// One app's notifications as a native List section: app header with count and Clear, the newest row, and
-    /// "Show n more" to unfold the rest (Notification Center's stack).
-    private func groupSection(_ g: NotifGroup) -> some View {
+    /// One app's notifications (Notification Center's stack): a header row with the app, its count and Clear, the
+    /// newest row, and "Show n more" to unfold the rest. Whitespace separates the groups; a hairline only separates two
+    /// rows of the same app, so a list of one-notification apps is not ruled like a ledger.
+    @ViewBuilder private func groupRows(_ g: NotifGroup, isFirst: Bool) -> some View {
         let open = expanded.contains(g.app) || g.items.count == 1
         let shown = open ? g.items : Array(g.items.prefix(1))
         let hidden = g.items.count - shown.count
         let tier = NotifTier.current(for: g.pkg, config: model.config)
-        return SwiftUI.Section {
-            ForEach(shown) { n in
-                rowBlock(n, showApp: false)
-                    .transition(.opacity.combined(with: .offset(y: -4)))
+        HStack(spacing: DD.Space.sm) {
+            PhoneAppIcon(pkg: g.pkg, name: g.app, size: 16)
+            Text(g.app).font(DD.Font.headline).foregroundStyle(DD.fg)
+            CountBadge(count: g.items.count)
+            if tier != .alert {
+                Image(systemName: tier.symbol).font(.system(size: 11)).foregroundStyle(.secondary)
+                    .help(tier.title).accessibilityLabel(tier.title)
             }
-            if g.items.count > 1 {
-                Button(open ? tr("Show less") : tr("Show {n} more", ["n": hidden])) { toggle(g.app) }
-                    .buttonStyle(.borderless).font(DD.Font.caption).foregroundStyle(.secondary)
-                    .contentTransition(.numericText())
-                    .listRowSeparator(.hidden)
-            }
-        } header: {
-            HStack(spacing: DD.Space.sm) {
-                PhoneAppIcon(pkg: g.pkg, name: g.app, size: 16)
-                Text(g.app).font(DD.Font.headline).foregroundStyle(DD.fg)
-                CountBadge(count: g.items.count)
-                if tier != .alert {
-                    Image(systemName: tier.symbol).font(.system(size: 11)).foregroundStyle(.secondary)
-                        .help(tier.title).accessibilityLabel(tier.title)
-                }
-                Spacer()
-                Button { clear(g.items) } label: { Text(tr("Clear")).font(DD.Font.caption) }
-                    .buttonStyle(.borderless).foregroundStyle(.secondary)
-                    .help(tr("Clear {app}", ["app": g.app]))
-            }
-            .textCase(nil)
-            .padding(.vertical, DD.Space.xs)
-            .contextMenu { tierMenu(pkg: g.pkg, app: g.app) }
+            Spacer()
+            Button { clear(g.items) } label: { Text(tr("Clear")).font(DD.Font.caption) }
+                .buttonStyle(.borderless).foregroundStyle(.secondary)
+                .help(tr("Clear {app}", ["app": g.app]))
+        }
+        .padding(.top, isFirst ? DD.Space.xs : DD.Space.md).padding(.bottom, DD.Space.xxs)
+        .contentShape(Rectangle())
+        .contextMenu { tierMenu(pkg: g.pkg, app: g.app) }
+        .accessibilityAddTraits(.isHeader)
+        .listRowSeparator(.hidden)
+        .id("header-" + g.id)
+        ForEach(shown) { n in
+            rowBlock(n, showApp: false)
+                .transition(.opacity.combined(with: .offset(y: -4)))
+                .listRowSeparator(.hidden, edges: .top)
+                .listRowSeparator(n.key == shown.last?.key ? .hidden : .visible, edges: .bottom)
+        }
+        if g.items.count > 1 {
+            Button(open ? tr("Show less") : tr("Show {n} more", ["n": hidden])) { toggle(g.app) }
+                .buttonStyle(.borderless).font(DD.Font.caption).foregroundStyle(.secondary)
+                .contentTransition(.numericText())
+                .listRowSeparator(.hidden)
+                .id("more-" + g.id)
         }
     }
 
@@ -262,10 +270,11 @@ struct NotificationsScreen: View {
     @ToolbarContentBuilder
     private var toolbar: some ToolbarContent {
         ToolbarItemGroup(placement: .primaryAction) {
-            Button { withDDPointerAnimation(Motion.expand) { stacked.toggle() } } label: {
-                Label(stacked ? tr("Show as One List") : tr("Group by App"),
-                      systemImage: stacked ? "square.stack.3d.up.fill" : "square.stack.3d.up")
+            // On = the toolbar's own pressed look, like the phone toggle beside it, not a filled glyph.
+            Toggle(isOn: Binding(get: { stacked }, set: { v in withDDPointerAnimation(Motion.expand) { stacked = v } })) {
+                Label(tr("Group by App"), systemImage: "square.stack.3d.up")
             }
+            .toggleStyle(.button)
             .help(stacked ? tr("Show as one list") : tr("Group by app"))
             .disabled(model.notifications.isEmpty)
 
@@ -279,6 +288,7 @@ struct NotificationsScreen: View {
                 Label(tr("Filter by App"), systemImage: filterApp == nil
                       ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill")
             }
+            .menuIndicator(.hidden)   // same width and rhythm as the plain buttons
             .help(tr("Filter by app"))
             .disabled(model.notifications.isEmpty)
 

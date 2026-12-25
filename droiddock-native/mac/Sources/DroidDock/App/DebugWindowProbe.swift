@@ -150,6 +150,7 @@ enum DebugWindowProbe {
                     dlog("probe front: windowNumber=\(window?.windowNumber ?? -1) behaviour=\(window?.collectionBehavior.rawValue ?? 0)")
                 case let t where t.hasPrefix("kick:"): AppModel.shared.debugKick(String(t.dropFirst(5)))
                 case "fake:on": AppModel.shared.debugFakeConnected()
+                case "fake:mirror": MirrorSession.shared.debugShowSynthetic()
                 case "fake:rtt": AppModel.shared.debugFakeConnected(rtt: 23)
                 case "layoutlive:classic", "layoutlive:phoneTabs", "layoutlive:grouped", "layoutlive:minimal":
                     // Same path as the Settings picker: AppStorage write + WindowFit via the layout observer.
@@ -170,6 +171,19 @@ enum DebugWindowProbe {
                     dlog("probe windows: \(NSApp.windows.map { "\($0.identifier?.rawValue ?? "-")|\($0.frameAutosaveName)|\(type(of: $0))|\(Int($0.frame.width))x\(Int($0.frame.height))|vis=\($0.isVisible)" })")
                     dlog("probe mainWindow = \(WindowControl.mainWindow.map { $0.identifier?.rawValue ?? $0.frameAutosaveName } ?? "nil")")
                 case "toggle": ShellChrome.shared.toggleSidebar(ShellChrome.currentLayout)
+                case let t where t.hasPrefix("edge:"):
+                    // edge:<width>[|<width>…]: a live resize by the window's right edge, through each width in turn.
+                    await dragEdge(t.dropFirst(5).split(separator: "|").compactMap { Double($0) })
+                case "keylook":
+                    // Draw as the active window (accent, coloured window buttons) without taking the focus from anyone.
+                    if let w = window { drawAsKey(w) }
+                case "scrollend":
+                    // Scroll the detail's tallest scroll view to its end (what does a floating bar cover?).
+                    if let cv = window?.contentView, let sv = scrollViews(in: cv).filter({ $0.frame.width > 300 }).max(by: { $0.frame.height < $1.frame.height }), let doc = sv.documentView {
+                        let y = doc.isFlipped ? doc.frame.height + sv.contentInsets.bottom - sv.contentView.bounds.height : -sv.contentInsets.bottom
+                        sv.contentView.scroll(to: NSPoint(x: sv.contentView.bounds.minX, y: y)); sv.reflectScrolledClipView(sv.contentView)
+                        dlog("probe scrollend \(type(of: sv)) h=\(Int(sv.frame.height)) doc=\(Int(doc.frame.height)) insets=\(sv.contentInsets)")
+                    } else { dlog("probe scrollend: no scroll view") }
                 case "click-min": clickButton(.miniaturizeButton)
                 case "click-close-probe": hitTest(.closeButton)
                 case "restore": window?.deminiaturize(nil)
@@ -199,6 +213,88 @@ enum DebugWindowProbe {
                 report(step)
             }
         }
+    }
+
+    private static func drawAsKey(_ w: NSWindow) {
+        func yes(_ o: AnyObject, _ names: [String]) {
+            guard let c = object_getClass(o) else { return }
+            for sel in names.map(NSSelectorFromString) {
+                guard let m = class_getInstanceMethod(c, sel) else { continue }
+                let block: @convention(block) (AnyObject) -> Bool = { _ in true }
+                class_replaceMethod(c, sel, imp_implementationWithBlock(block), method_getTypeEncoding(m))
+            }
+        }
+        yes(NSApp, ["isActive"])
+        yes(w, ["isKeyWindow", "isMainWindow", "hasKeyAppearance", "hasMainAppearance", "_hasActiveAppearance", "_hasKeyAppearance", "_hasMainAppearance"])
+        for n in [NSWindow.didBecomeMainNotification, NSWindow.didBecomeKeyNotification] { NotificationCenter.default.post(name: n, object: w) }
+        w.contentView?.superview?.needsDisplay = true
+        dlog("probe keylook key=\(w.isKeyWindow) frontmost=\(NSWorkspace.shared.frontmostApplication?.processIdentifier == ProcessInfo.processInfo.processIdentifier)")
+    }
+
+    private static func scrollViews(in v: NSView) -> [NSScrollView] {
+        ((v as? NSScrollView).map { [$0] } ?? []) + v.subviews.flatMap(scrollViews(in:))
+    }
+
+    /// A real live resize (AppKit's own edge-drag loop, `inLiveResize` true) driven by mouse events posted to this
+    /// window only: the pointer does not move and no other app sees anything. The loop runs nested on the main thread, so
+    /// the drag events come from another thread.
+    private static func dragEdge(_ widths: [Double]) async {
+        guard let w = window, !widths.isEmpty else { return }
+        let start = w.frame, n = w.windowNumber, y = start.height / 2
+        let trace = ResizeTrace()
+        let tokens = [NSWindow.willStartLiveResizeNotification, NSWindow.didEndLiveResizeNotification, NSWindow.didResizeNotification].map { name in
+            NotificationCenter.default.addObserver(forName: name, object: w, queue: nil) { _ in
+                MainActor.assumeIsolated {
+                    let l = ShellChrome.currentLayout, c = ShellChrome.shared
+                    trace.add(name, width: w.frame.width, live: w.inLiveResize, folded: "phoneHidden=\(c.effectivePhoneHidden(l)) collapsed=\(c.isCollapsed(l))")
+                }
+            }
+        }
+        await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
+            Thread.detachNewThread {
+                func post(_ t: CGEventType, _ x: Double) {
+                    // Screen coordinates, top-left origin; the event is addressed to this process and this window.
+                    let h = CGDisplayBounds(CGMainDisplayID()).height
+                    let p = CGPoint(x: start.minX + x, y: h - (start.minY + y))
+                    guard let e = CGEvent(mouseEventSource: nil, mouseType: t, mouseCursorPosition: p, mouseButton: .left) else { return }
+                    e.setIntegerValueField(.mouseEventWindowUnderMousePointer, value: Int64(n))
+                    e.setIntegerValueField(.mouseEventWindowUnderMousePointerThatCanHandleThisEvent, value: Int64(n))
+                    e.setIntegerValueField(.mouseEventClickState, value: 1)
+                    if let ns = NSEvent(cgEvent: e),
+                       let local = NSEvent.mouseEvent(with: ns.type, location: NSPoint(x: x, y: y), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                                      windowNumber: n, context: nil, eventNumber: 0, clickCount: 1, pressure: t == .leftMouseUp ? 0 : 1) {
+                        NSApp.postEvent(local, atStart: false)
+                    }
+                    Thread.sleep(forTimeInterval: 0.016)
+                }
+                var x = start.width - 1
+                post(.leftMouseDown, x)
+                Thread.sleep(forTimeInterval: 0.15)
+                for target in widths {
+                    let step = target > x ? 14.0 : -14.0
+                    while abs(target - x) > 14 { x += step; post(.leftMouseDragged, x) }
+                    x = target; post(.leftMouseDragged, x)
+                    Thread.sleep(forTimeInterval: 0.25)
+                }
+                post(.leftMouseUp, x)
+                Thread.sleep(forTimeInterval: 0.4)
+                done.resume()
+            }
+        }
+        tokens.forEach(NotificationCenter.default.removeObserver)
+        dlog("probe edge \(widths) \(trace.summary) final=\(Int(w.frame.width))")
+        dumpStructure("edge")
+    }
+
+    @MainActor private final class ResizeTrace {
+        private var starts = 0, ends = 0, ticks = 0, liveTicks = 0
+        private var folds: [String] = [], last = ""
+        func add(_ n: Notification.Name, width: CGFloat, live: Bool, folded: String) {
+            if n == NSWindow.willStartLiveResizeNotification { starts += 1 } else if n == NSWindow.didEndLiveResizeNotification { ends += 1 }
+            else { ticks += 1; if live { liveTicks += 1 } }
+            if folded != last { last = folded; folds.append("\(Int(width)): \(folded)") }
+        }
+        var summary: String { "liveResize start=\(starts) end=\(ends) ticks=\(ticks) live=\(liveTicks) folds=\(folds)" }
     }
 
     /// CPU time (user + system, ms) a thread has used. Nonisolated: the stall watcher calls it off the main thread.

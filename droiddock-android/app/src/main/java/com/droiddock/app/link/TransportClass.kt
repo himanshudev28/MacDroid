@@ -16,6 +16,8 @@ object TransportClassifier {
         "call-action-result", "notif-open-result", "media", "device-info", "clipboard", "sms-changed", "ring",
         "health", "health-fix", "sms-threads", "sms-messages", "sms-send", "ping", "pong",
         "remote", "mac-brightness-set", "pause", "resume", "link-mode", "link-prefer",
+        // Tiny, and worth having over Bluetooth too: the phone's lock / screen state.
+        "lock-state",
     )
     private val REMOTE_ANY = setOf("key", "text", "media", "lock", "screensaver", "brightness", "volume_set")
 

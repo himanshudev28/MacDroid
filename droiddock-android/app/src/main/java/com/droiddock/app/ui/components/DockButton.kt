@@ -1,5 +1,6 @@
 package com.droiddock.app.ui.components
 
+import com.droiddock.app.ui.theme.glass.glassBar
 import com.droiddock.app.ui.theme.glass.glassControl
 import com.droiddock.app.ui.theme.glass.frostActive
 import androidx.compose.foundation.background
@@ -31,6 +32,8 @@ import androidx.compose.ui.unit.dp
 import com.droiddock.app.ui.theme.DockTheme
 import com.droiddock.app.ui.theme.UiStyle
 import com.droiddock.app.ui.theme.dockGlow
+import com.droiddock.app.ui.theme.dockPress
+import androidx.compose.foundation.clickable
 
 /**
  * True inside a surface filled with `primary` (BLOCKS' connected hero): PRIMARY buttons invert to onPrimary/primary so
@@ -94,8 +97,8 @@ fun DockButton(
     val glassFill = when (kind) {
         ButtonKind.PRIMARY -> s.primary.copy(alpha = 0.90f)
         // Strong enough to read as a button on a frosted card over the colour field.
-        ButtonKind.TONAL -> s.onSurface.copy(alpha = if (dark) 0.14f else 0.10f)
-        ButtonKind.SECONDARY -> s.onSurface.copy(alpha = if (dark) 0.08f else 0.06f)
+        ButtonKind.TONAL -> com.droiddock.app.ui.theme.glass.glassControlFill(1f)
+        ButtonKind.SECONDARY -> com.droiddock.app.ui.theme.glass.glassControlFill(0.55f)
         ButtonKind.DANGER -> s.errorContainer.copy(alpha = 0.80f)
         ButtonKind.GHOST -> Color.Transparent
     }
@@ -142,12 +145,30 @@ fun DockIconButton(
 ) {
     val d = DockTheme.colors
     val shape = if (DockTheme.style == UiStyle.MINIMAL_MONO) DockTheme.shapes.control else androidx.compose.foundation.shape.CircleShape
+    // Floating over a list (a top bar): a round pane of bar glass. The press is its own feedback, so there is no ripple.
+    if (filled && com.droiddock.app.ui.theme.glass.LocalOnGlassBar.current && frostActive()) {
+        val interaction = androidx.compose.runtime.remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+        Box(modifier.size(size).dockPress(interaction, enabled).glassBar()) {
+            Box(
+                Modifier.matchParentSize().clip(shape)
+                    .clickable(
+                        interactionSource = interaction, indication = null, enabled = enabled,
+                        role = androidx.compose.ui.semantics.Role.Button, onClick = onClick,
+                    )
+                    .semantics { this.contentDescription = contentDescription },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(icon, null, tint = tint.copy(alpha = if (enabled) 1f else 0.38f), modifier = Modifier.size(size * 0.46f))
+            }
+        }
+        return
+    }
     Box(
         modifier
             .size(size)
             .then(
                 if (!filled) Modifier.clip(shape)
-                else if (frostActive()) Modifier.glassControl(shape, d.raised.copy(alpha = 0.62f))
+                else if (frostActive()) Modifier.glassControl(shape, com.droiddock.app.ui.theme.glass.glassControlFill(0.9f))
                 else if (DockTheme.style == UiStyle.MINIMAL_MONO) Modifier.clip(shape).border(1.dp, d.hairline, shape)
                 else Modifier.clip(shape).background(d.raised)
             )

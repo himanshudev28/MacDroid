@@ -35,7 +35,7 @@ enum JSONValue: Codable, Sendable, Equatable, Hashable {
     var stringValue: String? { if case .string(let s) = self { s } else { nil } }
     var boolValue: Bool? { if case .bool(let b) = self { b } else { nil } }
     var doubleValue: Double? { if case .number(let n) = self { n } else { nil } }
-    var intValue: Int? { doubleValue.map { Int($0) } }
+    var intValue: Int? { doubleValue.map(\.clampedInt) }
     var arrayValue: [JSONValue]? { if case .array(let a) = self { a } else { nil } }
     var objectValue: [String: JSONValue]? { if case .object(let o) = self { o } else { nil } }
     subscript(key: String) -> JSONValue? { objectValue?[key] }

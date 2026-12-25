@@ -121,6 +121,16 @@ struct AppDeviceInfo: Codable, Sendable, Equatable {
     var android: String?
     var battery: Double?
     var charging: Bool?
+    // Status extras (additive; absent from older phone apps, and the core drops any that is out of range).
+    /// Mobile signal, 0-4 bars.
+    var signal: Int?
+    /// The network carrying data: wifi | 5g | 4g | 3g | 2g | none.
+    var net: String?
+    /// Bytes.
+    var storageFree: Double?
+    var storageTotal: Double?
+    /// normal | vibrate | silent.
+    var ringer: String?
 }
 
 /// `ble-status` event / `ble_status` command (docs/BLE-NEARBY-DESIGN.md §8).

@@ -48,6 +48,8 @@ struct PhoneCard: View {
         let usb = model.devices.contains { $0.state == "device" && $0.transport != "wifi" }
         var m = DDPhoneCardModel(state: state, name: model.wifi.phoneName ?? "")
         m.battery = model.batteryPercent
+        m.lock = model.lockGlyph
+        m.status = PhoneStatus(model.deviceInfo)
         m.charging = model.isCharging
         m.transport = model.onBluetooth ? .ble : (model.isConnected && model.wifi.transport == "usb" ? .usb : model.isConnected ? (usb ? .wifiAndUsb : .wifi) : (usb ? .usb : .none))
         m.link = model.linkQuality.map { LinkQualityLevel(grade: $0.grade) }

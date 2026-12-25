@@ -85,7 +85,7 @@ internal val extra_ru: Map<String, String> = mapOf(
     "Find DroidDock and turn it on" to "Найдите DroidDock и включите его",
     "Finish setting up Bluetooth fallback" to "Завершите настройку резервного Bluetooth",
     "Five tabs, as before" to "Пять вкладок, как раньше",
-    "Floating glass over a slowly drifting aurora." to "Парящее стекло над медленно плывущим сиянием.",
+    "Clear floating glass that bends what's behind it." to "Прозрачное парящее стекло, которое преломляет всё за ним.",
     "Follows your wallpaper (Material You)" to "Подстраивается под обои (Material You)",
     "Four tabs. Clipboard opens from Home" to "Четыре вкладки. Буфер обмена открывается с Главной",
     "From Mac" to "С Mac",

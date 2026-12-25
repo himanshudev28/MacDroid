@@ -29,7 +29,28 @@ struct MirrorStage: View {
                             cornerRadius: r, hidden: !live)
             overlay
             if live && s.isCamera { CameraPictureOverlay(); ZoomDial() }
+            if s.dropTargeted { dropHighlight(radius: r).ddTransition(.opacity) }
         }
+        .ddAnimation(Motion.content, value: s.dropTargeted)
+    }
+
+    /// Files dragged over the picture: the same highlight as the phone card's drop target.
+    private func dropHighlight(radius r: CGFloat) -> some View {
+        let shape = RoundedRectangle(cornerRadius: r, style: .continuous)
+        return ZStack {
+            shape.fill(.black.opacity(0.45))
+            shape.fill(Color.accentColor.opacity(0.18))
+            shape.strokeBorder(Color.accentColor, lineWidth: 3)
+            Label(tr("Drop to send to phone"), systemImage: "arrow.down.doc")
+                .font(DD.Font.headline)
+                .foregroundStyle(DD.OnCard.primary)
+                .lineLimit(2).multilineTextAlignment(.center)
+                .padding(.horizontal, 14).padding(.vertical, DD.Space.sm)
+                .background(Capsule().fill(.black.opacity(0.55)))
+                .padding(DD.Space.md)
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 
     /// Pop-out window: the window is the phone. A thin bezel, the window buttons and the name in a slim top strip (quiet
@@ -80,6 +101,7 @@ struct MirrorStage: View {
         // The capsule lives in another panel and hides when idle: the same commands as VoiceOver actions on the window.
         .accessibilityAction(named: Text(tr("Stop"))) { s.stop() }
         .accessibilityAction(named: Text(tr("Save a still to Pictures/DroidDock"))) { s.screenshot() }
+        .accessibilityAction(named: Text(tr("Copy a still"))) { s.copyStill() }
         .accessibilityAction(named: Text(s.audioMuted ? tr("Unmute phone audio") : tr("Mute phone audio"))) { s.toggleMute() }
         .accessibilityAction(named: Text(s.onTop ? tr("Unpin (on top)") : tr("Keep on top"))) { s.onTop.toggle() }
     }
@@ -153,9 +175,9 @@ struct MirrorControlBar: View {
         let live = s.phase == .live
         HStack(spacing: 2) {
             if live && !s.isCamera {
-                btn("chevron.backward", tr("Back")) { s.input.key("back") }
-                btn("circle", tr("Home")) { s.input.key("home") }
-                btn("square.on.square", tr("Recents")) { s.input.key("recents") }
+                btn("chevron.backward", tr("Back"), key: .back) { s.input.key("back") }
+                btn("circle", tr("Home"), key: .home) { s.input.key("home") }
+                btn("square.on.square", tr("Recents"), key: .recents) { s.input.key("recents") }
                 divider
             }
             if live && s.isCamera { cameraControls }
@@ -163,7 +185,9 @@ struct MirrorControlBar: View {
                 hintButton
             }
             if live {
-                btn("camera.viewfinder", tr("Save a still to Pictures/DroidDock")) { s.screenshot() }
+                // The pop-out's still button can also be dragged out of the window; in the main window it is a plain button.
+                if let chrome, !inWindow { StillButton(chrome: chrome) }
+                else { btn("camera.viewfinder", tr("Save a still to Pictures/DroidDock"), key: .saveStill) { s.screenshot() } }
                 if model.audio != nil || (s.audioExpected && model.audioError == nil) {
                     btn(s.audioMuted ? "speaker.slash" : "speaker.wave.2",
                         s.audioMuted ? tr("Unmute phone audio") : tr("Mute phone audio"), on: s.audioMuted) { s.toggleMute() }
@@ -172,10 +196,12 @@ struct MirrorControlBar: View {
             btn(inWindow ? "arrow.up.forward.app" : "rectangle.inset.filled.on.rectangle",
                 inWindow ? tr("Pop out") : tr("Show in the main window")) { s.setPlacement(inWindow: !inWindow) }
             if !inWindow {
-                btn(s.onTop ? "pin.fill" : "pin", s.onTop ? tr("Unpin (on top)") : tr("Keep on top"), on: s.onTop) { s.onTop.toggle() }
+                btn(s.onTop ? "pin.fill" : "pin", s.onTop ? tr("Unpin (on top)") : tr("Keep on top"), on: s.onTop, key: .onTop) { s.onTop.toggle() }
             }
+            // Every command with its shortcut, also the ones that have no button (sizes, docking, copying a still).
+            btn("ellipsis", tr("More")) { MirrorMenu.popUp(holding: chrome) }
             divider
-            btn("xmark", live || s.phase == .connecting ? tr("Stop") : tr("Close"), danger: true) { s.stop() }
+            btn("xmark", live || s.phase == .connecting ? tr("Stop") : tr("Close"), danger: true, key: inWindow ? nil : .stop) { s.stop() }
         }
         .padding(.horizontal, DD.Space.xs).padding(.vertical, DD.Space.xs)
         .background { capsuleFill }
@@ -197,9 +223,9 @@ struct MirrorControlBar: View {
                 .padding(2)
                 .background(Capsule().fill(.black.opacity(0.28)))
             } else if let l = s.backLenses.first, s.facing != "front" { lensChip(l) }
-            btn("arrow.triangle.2.circlepath.camera", tr("Switch front/back camera")) { s.flipCamera() }
+            btn("arrow.triangle.2.circlepath.camera", tr("Switch front/back camera"), key: .flipCamera) { s.flipCamera() }
                 .disabled(s.switchingLens || s.frontLens == nil)
-            btn("rotate.right", tr("Rotate the picture")) { s.rotateManually() }
+            btn("rotate.right", tr("Rotate the picture"), key: .rotate) { s.rotateManually() }
             divider
             modeSwitch
             shutterButton
@@ -211,8 +237,8 @@ struct MirrorControlBar: View {
                     .padding(.horizontal, DD.Space.sm).frame(height: 28)
             }
             .buttonStyle(.plain).focusable(false)
-            .help(tr("Switch front/back camera"))
-            btn("rotate.right", tr("Rotate the picture")) { s.rotateManually() }
+            .help(MirrorCommand.flipCamera.hint(tr("Switch front/back camera")))
+            btn("rotate.right", tr("Rotate the picture"), key: .rotate) { s.rotateManually() }
             divider
             modeSwitch
             shutterButton
@@ -315,16 +341,17 @@ struct MirrorControlBar: View {
         Rectangle().fill(DD.OnCard.stroke).frame(width: 1, height: 16).padding(.horizontal, DD.Space.xs)
     }
 
-    private func btn(_ symbol: String, _ label: String, on: Bool = false, danger: Bool = false,
+    /// `key`: the command whose shortcut the tooltip shows after the label ("Back  ⌘B").
+    private func btn(_ symbol: String, _ label: String, on: Bool = false, danger: Bool = false, key: MirrorCommand? = nil,
                      action: @escaping () -> Void) -> some View {
-        BarButton(symbol: symbol, label: label, on: on, danger: danger) {
+        BarButton(symbol: symbol, label: label, help: key?.hint(label) ?? label, on: on, danger: danger) {
             action(); MirrorSurfaceView.refocus()
         }
     }
 }
 
 private struct BarButton: View {
-    let symbol: String, label: String, on: Bool, danger: Bool
+    let symbol: String, label: String, help: String, on: Bool, danger: Bool
     let action: () -> Void
     @State private var hover = false
     var body: some View {
@@ -343,8 +370,43 @@ private struct BarButton: View {
         .ddAnimation(Motion.hover, value: hover)
         .ddAnimation(Motion.select, value: on)
         .ddAnimation(Motion.select, value: symbol)
-        .help(label)
+        .help(help)
         .accessibilityLabel(label)
+    }
+}
+
+/// The pop-out's still button. A click saves a still to Pictures/DroidDock; dragging it carries a still out of the
+/// window, to Finder, a chat or a document. Looks and presses like its `BarButton` neighbours, but one view has to tell
+/// a click from the start of a drag, and a drag session needs the real mouse-dragged event: so the pointer is handled
+/// by the capsule's panel (`MirrorBarPanel.sendEvent`), and this view only reports where it is and draws the press.
+private struct StillButton: View {
+    let chrome: MirrorChrome
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var hover = false
+
+    var body: some View {
+        let label = tr("Save a still to Pictures/DroidDock")
+        let pressed = chrome.stillPressed
+        Image(systemName: "camera.viewfinder")
+            .font(.system(size: 13, weight: .medium))
+            .foregroundStyle(DD.OnCard.primary)
+            .frame(width: 28, height: 28)
+            .background(Circle().fill(hover ? DD.OnCard.fillHover : .clear))
+            .contentShape(Circle())
+            .scaleEffect(pressed && !reduceMotion ? 0.97 : 1)
+            .opacity(pressed && reduceMotion ? 0.7 : 1)
+            .background(GeometryReader { g in
+                Color.clear.onChange(of: g.frame(in: .global), initial: true) { _, f in chrome.stillButtonFrame = f }
+            })
+            .onDisappear { chrome.stillButtonFrame = .zero }
+            .onHover { hover = $0 }
+            .ddAnimation(Motion.hover, value: hover)
+            .animation(Motion.press, value: pressed)
+            .help(MirrorCommand.saveStill.hint(label) + "\n" + tr("Drag it to put a still in another app."))
+            .accessibilityElement()
+            .accessibilityLabel(label)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { MirrorSession.shared.screenshot() }
     }
 }
 

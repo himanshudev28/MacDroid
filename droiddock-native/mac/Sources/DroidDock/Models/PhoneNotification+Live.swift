@@ -26,7 +26,7 @@ extension PhoneNotification {
         guard let base = chronoBase else { return 0 }
         let t = base / 1000
         let d = chronoDown == true ? t - date.timeIntervalSince1970 : date.timeIntervalSince1970 - t
-        return Swift.max(0, Int(d))
+        return Swift.max(0, d.clampedInt)
     }
 
     static func clock(_ seconds: Int) -> String {

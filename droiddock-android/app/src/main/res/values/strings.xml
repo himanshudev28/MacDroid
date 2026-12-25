@@ -2,6 +2,7 @@
 <resources>
     <string name="app_name">DroidDock</string>
     <string name="send_to_mac">Send to Mac</string>
+    <string name="open_on_mac">Open on Mac</string>
     <string name="tile_label">Send to Mac</string>
     <!-- This is the row you see in Settings › Accessibility, and the description
          is the text you read when deciding to grant it. It named only the

@@ -435,6 +435,11 @@ final class CommandBarController {
             ShellActions.media(.playPause)
             feedback(.ok, willPlay ? tr("Playing on the phone") : tr("Paused on the phone"))
         case .sendClipboard: remember(action); ShellActions.pushClipboard()
+        // Continue browsing. The outcome (and any error) is shown by ContinueBrowsing itself.
+        case .openURLOnPhone(let url):
+            Task { await ContinueBrowsing.shared.send(url) }
+        case .openTabOnPhone:
+            Task { if await ContinueBrowsing.shared.sendFrontTab() == nil { remember(action) } }
         case .sms(let number, let name, let body):
             Task {
                 do {
@@ -523,7 +528,9 @@ final class CommandBarController {
         case .sms(let n, _, _), .openConversation(let n, _): r = CBRecent(kind: "text", a: n)
         case .call(let n, _): r = CBRecent(kind: "call", a: n)
         case .openApp(let pkg, _, _): r = CBRecent(kind: "openApp", a: pkg)
-        case .none, .prefill, .showContact: return
+        case .openTabOnPhone: r = CBRecent(kind: "openTab")
+        // A typed address is never remembered: recents hold a kind, a number or a package, nothing else.
+        case .none, .prefill, .showContact, .openURLOnPhone: return
         }
         var all = loadRecents().filter { $0.key != r.key }
         all.insert(r, at: 0)

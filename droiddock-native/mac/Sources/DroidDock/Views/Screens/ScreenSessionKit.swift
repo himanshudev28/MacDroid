@@ -211,7 +211,7 @@ struct MirrorQualitySection: View {
                     Toggle(tr("Blank the phone screen"), isOn: model.cfg(\.scrcpyTurnScreenOff, "scrcpyTurnScreenOff"))
                 }
             }
-        } header: { Text(tr("Quality")) } footer: { Text(MirrorPreset.footer(preset)) }
+        } header: { Text(tr("Quality")) } footer: { Text(MirrorPreset.footer(preset)).ddFormFooter() }
     }
 }
 

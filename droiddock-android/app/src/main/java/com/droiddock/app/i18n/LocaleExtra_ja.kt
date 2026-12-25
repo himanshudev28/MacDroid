@@ -85,7 +85,7 @@ internal val extra_ja: Map<String, String> = mapOf(
     "Find DroidDock and turn it on" to "DroidDock を見つけてオンにしてください",
     "Finish setting up Bluetooth fallback" to "Bluetoothフォールバックの設定を完了",
     "Five tabs, as before" to "これまでどおりの 5 つのタブ",
-    "Floating glass over a slowly drifting aurora." to "ゆっくり流れるオーロラの上に浮かぶガラス。",
+    "Clear floating glass that bends what's behind it." to "背後のものを屈折させる、透明な浮かぶガラス。",
     "Follows your wallpaper (Material You)" to "壁紙に合わせます（Material You）",
     "Four tabs. Clipboard opens from Home" to "4 つのタブ。クリップボードはホームから開きます",
     "From Mac" to "Mac から",

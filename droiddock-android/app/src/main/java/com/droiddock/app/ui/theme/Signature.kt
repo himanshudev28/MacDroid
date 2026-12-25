@@ -1,6 +1,13 @@
 package com.droiddock.app.ui.theme
 
+import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.VisibilityThreshold
+import androidx.compose.animation.core.snap
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
@@ -159,3 +166,47 @@ internal fun DockMotion.signatureRelease(sig: DockSignature) =
         DockSignature.SHELF -> spring(1f, spatialStiffness)
         DockSignature.DEPTH -> spring(0.7f, spatialStiffness)
     }
+
+/**
+ * Moving between destinations, in each signature's own way. [dir] is +1 toward a later tab, -1 toward an earlier one.
+ * Build it OUTSIDE the `transitionSpec` lambda's composable reads: pass the motion in.
+ *
+ * - DEPTH: the pages travel past under the glass, side by side. Moving is all they do: a fade needs each page rendered
+ *   into a full-screen buffer on every frame.
+ * - BLOCKS: a slab docks in sideways from 1/9 of the width on the pop spring (its one overshoot).
+ * - SHELF: the page is lifted up from the bottom edge, no sideways travel; the old one sinks a little.
+ * - INSTRUMENT: a cut with a short fade. Nothing travels.
+ */
+internal fun DockMotion.pageTransform(sig: DockSignature, dir: Int): ContentTransform {
+    if (!enabled) return fadeIn(snap()) togetherWith fadeOut(snap())
+    val seat = spatial<IntOffset>(IntOffset.VisibilityThreshold)
+    val settle = smooth<IntOffset>(IntOffset.VisibilityThreshold)
+    val quickOut = tween<Float>(maxOf(90, (fadeMs * 0.5f).toInt()), easing = easing)
+    return when (sig) {
+        DockSignature.INSTRUMENT -> fadeIn(fade()) togetherWith fadeOut(fade())
+        DockSignature.DEPTH -> {
+            val glide = spring<IntOffset>(1f, spatialStiffness * 1.3f, IntOffset.VisibilityThreshold)
+            slideInHorizontally(glide) { dir * it } togetherWith slideOutHorizontally(glide) { -dir * it }
+        }
+        DockSignature.BLOCKS ->
+            (fadeIn(tween(pageMs - 60, delayMillis = 40, easing = easing)) +
+                slideInHorizontally(pop(IntOffset.VisibilityThreshold)) { dir * it / 9 }) togetherWith
+                (fadeOut(quickOut) + slideOutHorizontally(exit()) { -dir * it / 14 })
+        DockSignature.SHELF ->
+            (fadeIn(tween(pageMs - 60, delayMillis = 30, easing = easing)) +
+                slideInVertically(seat) { it / 18 }) togetherWith
+                (fadeOut(quickOut) + slideOutVertically(exit()) { it / 40 })
+    }
+}
+
+/**
+ * A sheet rising, per signature: INSTRUMENT snaps up crisply (critically damped, stiff); BLOCKS overshoots a touch
+ * (its pop); SHELF glides with no bounce; DEPTH keeps the personality's sheet spring.
+ */
+internal fun DockMotion.sheetOpenFor(sig: DockSignature): androidx.compose.animation.core.FiniteAnimationSpec<Float> = when {
+    !enabled -> snap()
+    sig == DockSignature.INSTRUMENT -> androidx.compose.animation.core.spring(1f, spatialStiffness * 2.2f, 0.5f)
+    sig == DockSignature.SHELF -> androidx.compose.animation.core.spring(1f, spatialStiffness, 0.5f)
+    sig == DockSignature.BLOCKS -> androidx.compose.animation.core.spring(minOf(spatialDamping, 0.72f), spatialStiffness, 0.5f)
+    else -> sheetOpen(0.5f)
+}

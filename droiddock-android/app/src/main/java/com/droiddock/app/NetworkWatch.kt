@@ -43,11 +43,31 @@ object NetworkWatch {
     @Volatile var lanCapable: Boolean = true
         private set
 
+    /** What the default network runs over, for the phone-status fields ([PhoneStatus]). Both
+     *  false means unknown or something else (Ethernet), which is reported as nothing at all. */
+    @Volatile var wifi: Boolean = false
+        private set
+    @Volatile var cellular: Boolean = false
+        private set
+
     /** Coalescing "something changed, stop waiting" nudge. Capacity 1 with
      *  DROP_OLDEST: a burst of callbacks during a Wi-Fi handover should wake the
      *  loop once, not queue five wake-ups it will act on one at a time. */
     // Sticky: a poke that lands while the loop is mid-round (not sleeping) still shortens the next sleep.
     private val wake = Channel<Unit>(Channel.CONFLATED)
+
+    /** Set by [poke] and cleared by the sleeper that sees it: "the wake-up was a real change". */
+    private val changed = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    /** Why a [sleep] ended. */
+    enum class Wake {
+        /** The full time passed. */
+        TIMEOUT,
+        /** Woken to try once more now; the caller keeps its back-off where it was. */
+        NUDGE,
+        /** The network changed or the user asked: start again from a short back-off. */
+        CHANGE,
+    }
 
     @Volatile private var started = false
     /** The current default network, so a late onLost for an old one is ignored. */
@@ -78,6 +98,15 @@ object NetworkWatch {
                     poke()
                 }
                 _online.value = true
+                // A VPN reports its underlying transport too, so this stays right under one.
+                val onWifi = caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
+                val onCell = caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) && !onWifi
+                if (onWifi != wifi || onCell != cellular) {
+                    wifi = onWifi
+                    cellular = onCell
+                    // No-op unless a Mac is linked; then at most one small push per 30 s.
+                    PhoneStatus.changed()
+                }
             }
 
             override fun onLinkPropertiesChanged(network: Network, lp: android.net.LinkProperties) {
@@ -91,6 +120,9 @@ object NetworkWatch {
                 // as its own onAvailable.
                 current = null
                 _online.value = false
+                wifi = false
+                cellular = false
+                PhoneStatus.changed()
             }
         }
         runCatching { cm.registerDefaultNetworkCallback(cb) }
@@ -102,8 +134,18 @@ object NetworkWatch {
             }
     }
 
-    /** Wake anything sleeping in [sleepOrWake] right now. Safe from any thread. */
+    /** Wake anything sleeping in [sleep] right now, as a [Wake.CHANGE]. Safe from any thread. */
     fun poke() {
+        changed.set(true)
+        wake.trySend(Unit)
+    }
+
+    /**
+     * Wake the sleeper for one early try, as a [Wake.NUDGE]: it does not restart the back-off.
+     * For hints that the user may want the link (an unlock) but that say nothing about the Mac
+     * being any more reachable than a moment ago.
+     */
+    fun nudge() {
         wake.trySend(Unit)
     }
 
@@ -120,9 +162,17 @@ object NetworkWatch {
         }
     }
 
-    /** Sleep up to [ms]; true if woken early because the network changed. */
-    suspend fun sleepOrWake(ms: Long): Boolean {
-        if (ms <= 0) return false
-        return withTimeoutOrNull(ms) { wake.receive(); true } ?: false
+    /** Sleep up to [ms], and say what ended it. A poke and a nudge that land together count as a change. */
+    suspend fun sleep(ms: Long): Wake {
+        if (ms <= 0) return Wake.TIMEOUT
+        val woken = withTimeoutOrNull(ms) { wake.receive(); true } ?: false
+        return when {
+            !woken -> Wake.TIMEOUT
+            changed.getAndSet(false) -> Wake.CHANGE
+            else -> Wake.NUDGE
+        }
     }
+
+    /** Sleep up to [ms]; true if woken early, for whatever reason. */
+    suspend fun sleepOrWake(ms: Long): Boolean = sleep(ms) != Wake.TIMEOUT
 }

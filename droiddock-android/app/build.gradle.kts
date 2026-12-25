@@ -17,8 +17,8 @@ plugins {
 // CI passes `-PversionTag=v1.2.3` from the git tag. Everything else — local
 // builds, Android Studio — falls back to the literals below, so nothing about
 // day-to-day development changes.
-val fallbackVersionName = "4.1.2"
-val fallbackVersionCode = 40102
+val fallbackVersionName = "4.2.0"
+val fallbackVersionCode = 40200
 
 val releaseTag: String? = (findProperty("versionTag") as String?)?.takeIf { it.isNotBlank() }
 
@@ -85,6 +85,16 @@ android {
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
+        // For measuring smoothness on a phone: the release code path (R8, not debuggable, so ART compiles it as it
+        // would a store build) signed with the debug key, so it installs over a debug build without losing its data.
+        // A debuggable build runs Compose several times slower and its frame times say nothing about a release.
+        //   ./gradlew :app:assembleBenchmark  ->  app/build/outputs/apk/benchmark/app-benchmark.apk
+        create("benchmark") {
+            initWith(getByName("release"))
+            signingConfig = signingConfigs.getByName("debug")
+            matchingFallbacks += listOf("release")
+            isDebuggable = false
+        }
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -139,8 +149,6 @@ dependencies {
     // profiles shipped inside Compose/AndroidX) into ART on first launch, so the
     // startup path is AOT-compiled without waiting for background dexopt.
     implementation("androidx.profileinstaller:profileinstaller:1.3.1")
-    // Liquid Glass engine; pinned to the 1.0.x line whose POM matches Compose 1.9.4 / Kotlin 2.2.21.
-    implementation("io.github.kyant0:backdrop:1.0.0")
 
     testImplementation("junit:junit:4.13.2")
     // A real org.json on the unit-test classpath.

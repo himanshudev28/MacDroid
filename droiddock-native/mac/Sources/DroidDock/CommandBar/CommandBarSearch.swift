@@ -23,6 +23,9 @@ enum CBAction: Equatable {
     case openApp(pkg: String, label: String, onMac: Bool)
     /// Replace the query (the "Text a contact…" hint rows).
     case prefill(String)
+    /// Continue browsing: open this address, or the page in the front browser window, on the phone.
+    case openURLOnPhone(String)
+    case openTabOnPhone
 
     /// Needs the Wi-Fi/BLE link to the phone. Showing a contact or opening an app in a Mac window (ADB) does not.
     var needsLink: Bool {
@@ -199,9 +202,10 @@ enum CBSearch {
     }
 
     private enum Cmd: CaseIterable {
-        case ring, mirror, screenshot, playPause, clipboard, battery
+        case ring, mirror, screenshot, playPause, clipboard, battery, openTab
         var aliases: [String] {
             switch self {
+            case .openTab: ["open tab on phone", "continue on phone", "send tab to phone", "browser tab", "open page on phone", "handoff"]
             case .ring: ["ring", "ring phone", "find phone", "find my phone", "locate phone"]
             case .mirror: ["mirror", "screen mirror", "mirror screen", "cast"]
             case .screenshot: ["screenshot", "screen shot", "capture screen"]
@@ -233,12 +237,32 @@ enum CBSearch {
             } else if hasMore, openVerbs.contains(verb) {
                 let q = rest.isEmpty ? "" : String(trimmed[rest[0].lowerBound...])
                 out = openRows(query: q, index: index, ctx: ctx)
+                // "open tab on phone" is a command, not an app search that found nothing.
+                let tab = openTabRow(query: trimmed, ctx: ctx)
+                if !tab.isEmpty { out = out.contains { $0.primary != .none } ? out + tab : tab }
             } else {
                 out = bareRows(query: trimmed, index: index, ctx: ctx)
             }
         }
+        // A typed web address: offer to open it on the phone, above everything else.
+        if let url = ContinueBrowsing.typedURL(trimmed) {
+            out.insert(CBItem(id: "open-url", symbol: "safari", title: tr("Open on phone"),
+                              subtitle: URLComponents(string: url)?.host ?? url,
+                              primary: .openURLOnPhone(url), needsLink: true, score: 100_000), at: 0)
+        }
         out = finish(out)
         return Array(out.prefix(maxRows))
+    }
+
+    /// "open tab on phone" begins with the app verb "open", so the app search would swallow it: offer the browser-tab
+    /// command as well, ranked below any app that matches.
+    private static func openTabRow(query: String, ctx: CBContext) -> [CBItem] {
+        let q = CBText.bytes(query)
+        guard let aliases = cmdKeys.first(where: { $0.0 == .openTab })?.1,
+              let best = aliases.compactMap({ CBScore.strict(q, in: $0) }).max(),
+              var item = commandItem(.openTab, ctx: ctx) else { return [] }
+        item.score = Double(best) - 200
+        return [item]
     }
 
     /// Ranges of the whitespace-separated words, so the original text (spacing, newlines) can be sliced exactly.
@@ -283,6 +307,7 @@ enum CBSearch {
         case "screenshot": return commandItem(.screenshot, ctx: ctx)
         case "playPause": return commandItem(.playPause, ctx: ctx)
         case "sendClipboard": return commandItem(.clipboard, ctx: ctx)
+        case "openTab": return commandItem(.openTab, ctx: ctx)
         case "call": return callItem(number: r.a, name: index.nameByNumber[normalizedNumber(r.a)] ?? r.a, confirm: false)
         case "text": return messageItem(number: r.a, name: index.nameByNumber[normalizedNumber(r.a)] ?? r.a)
         case "openApp":
@@ -572,6 +597,9 @@ enum CBSearch {
         case .clipboard:
             return CBItem(id: c.key, symbol: "doc.on.clipboard", title: tr("Send Mac clipboard to phone"),
                           subtitle: tr("Copies what you copied here"), primary: .sendClipboard, needsLink: true)
+        case .openTab:
+            return CBItem(id: c.key, symbol: "safari", title: tr("Open browser tab on phone"),
+                          subtitle: tr("The page in your front Safari or Chrome window"), primary: .openTabOnPhone, needsLink: true)
         case .battery:
             if ctx.connected, let b = ctx.battery {
                 return CBItem(id: c.key, symbol: ctx.charging ? "battery.100.bolt" : batterySymbol(b),

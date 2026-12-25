@@ -1,5 +1,6 @@
 package com.droiddock.app.ui.components
 
+import com.droiddock.app.ui.theme.glass.glassLift
 import com.droiddock.app.ui.theme.glass.frostActive
 import com.droiddock.app.ui.theme.glass.frosted
 import androidx.compose.foundation.background
@@ -60,9 +61,9 @@ fun DockTile(
         modifier
             .heightIn(min = height)
             // Press first, so the whole tile squashes / tilts / flashes, not just its content.
-            .clip(shape).dockClickable(tilt = true, onClick = onClick)
+            .glassLift(shape).clip(shape).dockClickable(tilt = true, onClick = onClick)
             .then(
-                if (frostActive()) Modifier.frosted(shape, bg)
+                if (frostActive()) Modifier.frosted(shape, bg, lift = false)
                 else Modifier.clip(shape).background(bg)
                     .then(DockTheme.surfaces.cardBorder?.let { Modifier.border(it, shape) } ?: Modifier)
             )

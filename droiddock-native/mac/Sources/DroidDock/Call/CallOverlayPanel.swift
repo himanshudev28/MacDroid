@@ -10,8 +10,6 @@ final class CallOverlayController {
     private var panel: CallPanel?
     private var keyMonitor: Any?
     private var visibleState: String?
-    /// The call state the user closed the pop-up in. It stays hidden until the call changes state or ends.
-    private var dismissedState: String?
     private let width: CGFloat = 340
     /// Transparent room around the card so the hover × can sit on its corner without being clipped.
     private let margin: CGFloat = 10
@@ -36,13 +34,12 @@ final class CallOverlayController {
 
     private func apply() {
         let call = AppModel.shared.activeCall
+        // Before the panel can appear: whether the caller may be named (see `CallPopupText`).
+        if call != nil { PrivacyShield.shared.refresh() }
         CallControls.shared.sync(call)
         if call?.state == "ringing", NotifPrefs.callRing, NotifPrefs.callAlert != "off" { CallRinger.shared.start() } else { CallRinger.shared.stop() }
-        guard let call, ["ringing", "active", "dialing"].contains(call.state) else { dismissedState = nil; hide(); return }
-        if let d = dismissedState {
-            if d == call.state { hide(); return }
-            dismissedState = nil
-        }
+        guard let call, ["ringing", "active", "dialing"].contains(call.state) else { hide(); return }
+        if CallControls.shared.popupClosed { hide(); return }
         // Settings › Notifications › Call alert: the floating panel announces a ringing call only in "Pop-up" mode
         // (it still appears once the call is answered, for mute / hang up).
         if call.state == "ringing", NotifPrefs.callAlert != "popup" { hide(); return }
@@ -51,7 +48,7 @@ final class CallOverlayController {
 
     /// The × on the pop-up: hide it without touching the call.
     func dismiss() {
-        dismissedState = AppModel.shared.activeCall?.state
+        CallControls.shared.closePopup()
         hide()
     }
 
@@ -91,20 +88,26 @@ final class CallOverlayController {
 
     private func show(for state: String) {
         let p = ensurePanel()
+        // Kept out of screen recordings and shares (backstop). Read each time: the panel outlives the setting.
+        p.sharingType = PrivacyShield.bannerSharingType
+        // From here on mirroring or sharing can start with the pop-up already open.
+        PrivacyShield.shared.watchWhileVisible()
         let h = height(for: state)
         if !p.isVisible {
             p.setFrame(frame(height: h), display: true)
             p.alphaValue = 0
             p.orderFrontRegardless()
             NSAnimationContext.runAnimationGroup { ctx in
-                ctx.duration = Motion.systemReduceMotion ? 0.1 : 0.2
+                ctx.duration = Motion.systemReduceMotion ? Motion.Panel.reducedFade : Motion.Panel.fadeInDuration
+                ctx.timingFunction = Motion.Panel.reflowTiming
                 p.animator().alphaValue = 1
             }
         } else if visibleState == nil, p.alphaValue < 1 {
             // Closed with the × (or mid-fade) and the call changed state: bring the same panel back.
             p.setFrame(frame(height: h), display: true)
             NSAnimationContext.runAnimationGroup { ctx in
-                ctx.duration = Motion.systemReduceMotion ? 0.1 : 0.2
+                ctx.duration = Motion.systemReduceMotion ? Motion.Panel.reducedFade : Motion.Panel.fadeInDuration
+                ctx.timingFunction = Motion.Panel.reflowTiming
                 p.animator().alphaValue = 1
             }
         } else if visibleState != state {
@@ -113,7 +116,10 @@ final class CallOverlayController {
             f.origin.y += f.height - (h + 2 * margin)
             f.size.height = h + 2 * margin
             NSAnimationContext.runAnimationGroup { ctx in
-                ctx.duration = Motion.systemReduceMotion ? 0 : 0.2
+                // Same curve and length as the SwiftUI content's `Motion.content`, so the panel edge and the controls
+                // inside settle together (the default ease-in-out lagged the content, then overtook it).
+                ctx.duration = Motion.systemReduceMotion ? 0 : Motion.Panel.reflowDuration
+                ctx.timingFunction = Motion.Panel.reflowTiming
                 p.animator().setFrame(f, display: true)
             }
         }
@@ -128,7 +134,8 @@ final class CallOverlayController {
         UIActivity.shared.setCallOverlayShown(false)
         guard let p = panel, p.isVisible else { return }
         NSAnimationContext.runAnimationGroup({ ctx in
-            ctx.duration = Motion.systemReduceMotion ? 0.1 : 0.14
+            ctx.duration = Motion.systemReduceMotion ? Motion.Panel.reducedFade : Motion.Panel.fadeOutDuration
+            ctx.timingFunction = Motion.Panel.exitTiming
             p.animator().alphaValue = 0
         }, completionHandler: { [weak p] in
             Task { @MainActor in
@@ -167,9 +174,52 @@ final class CallOverlayController {
     }
 }
 
-private final class CallPanel: NSPanel {
+final class CallPanel: NSPanel {
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { false }
+}
+
+// MARK: - What it says
+
+/// The pop-up's words. While other people may see the screen (`PrivacyShield`) it does not say who is calling: no name,
+/// number, initials or app, and no "Reply with a message", which would open that conversation.
+struct CallPopupText: Equatable {
+    enum Detail: Equatable { case none, text(String), timer }
+
+    var title: String
+    /// `.timer`: the running time once it is known, "In call" until then.
+    var detail: Detail
+    /// A glyph instead of the caller's initials.
+    var avatarSymbol: String?
+    var replyTo: MessageTarget?
+
+    init(_ call: IncomingCall, sensitive: Bool) {
+        if sensitive {
+            title = switch call.state {
+            case "ringing": tr("Incoming call")
+            case "dialing": tr("Calling…")
+            default: tr("In call")
+            }
+            detail = ["ringing", "dialing"].contains(call.state) ? .none : .timer
+            avatarSymbol = "person.fill"
+            return
+        }
+        title = call.callerName ?? call.callerNumber ?? tr("Unknown caller")
+        avatarSymbol = call.callerName == nil ? "person.fill" : nil
+        switch call.state {
+        case "ringing":
+            if let app = call.app, !app.isEmpty {
+                detail = .text(tr("{app} call", ["app": app]))
+            } else {
+                detail = .text(call.callerName != nil ? (call.callerNumber ?? tr("Incoming call")) : tr("Incoming call"))
+            }
+            if let number = call.callerNumber, call.voip != true {
+                replyTo = MessageTarget(number: number, name: call.callerName ?? number)
+            }
+        case "dialing": detail = .text(tr("Calling…"))
+        default: detail = .timer
+        }
+    }
 }
 
 // MARK: - SwiftUI content
@@ -177,6 +227,7 @@ private final class CallPanel: NSPanel {
 struct CallOverlayView: View {
     @Environment(AppModel.self) private var model
     @State private var controls = CallControls.shared
+    @State private var shield = PrivacyShield.shared
     @State private var appeared = false
     @State private var hovering = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -209,7 +260,7 @@ struct CallOverlayView: View {
                 .transition(.opacity)
             }
         }
-        .onHover { h in withDDAnimation(Motion.content) { hovering = h } }
+        .onHover { h in withDDHover(entering: h) { hovering = h } }
         // Slide + scale from 0.96 (never 0), anchored to the top edge it drops from. Reduce Motion: fade only.
         .opacity(appeared ? 1 : 0)
         .scaleEffect(appeared || reduceMotion ? 1 : 0.96, anchor: .top)
@@ -235,33 +286,27 @@ struct CallOverlayView: View {
     @ViewBuilder
     private func content(_ call: IncomingCall) -> some View {
         let ringing = call.state == "ringing"
-        let title = call.callerName ?? call.callerNumber ?? tr("Unknown caller")
+        let says = CallPopupText(call, sensitive: shield.isSensitive)
         HStack(spacing: 10) {
-            AvatarView(name: title, size: 40, systemImage: call.callerName == nil ? "person.fill" : nil)
+            AvatarView(name: says.title, size: 40, systemImage: says.avatarSymbol)
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(DD.Font.headline).foregroundStyle(DD.fg).lineLimit(1)
+                Text(says.title).font(DD.Font.headline).foregroundStyle(DD.fg).lineLimit(1)
                 Group {
-                    if ringing {
-                        if let app = call.app, !app.isEmpty {
-                            Text(tr("{app} call", ["app": app]))
-                        } else {
-                            Text(call.callerName != nil ? (call.callerNumber ?? tr("Incoming call")) : tr("Incoming call"))
-                        }
-                    } else if call.state == "dialing" {
-                        Text(tr("Calling…"))
-                    } else if let since = controls.activeSince {
-                        CallTimer(since: since)
-                    } else {
-                        Text(tr("In call"))
+                    switch says.detail {
+                    case .none: EmptyView()
+                    case .text(let text): Text(text)
+                    case .timer:
+                        if let since = controls.activeSince { CallTimer(since: since) }
+                        else if says.title != tr("In call") { Text(tr("In call")) }
                     }
                 }
                 .font(DD.Font.callout).foregroundStyle(DD.dim).lineLimit(1)
             }
             Spacer(minLength: DD.Space.xs)
             if ringing {
-                if let number = call.callerNumber, call.voip != true {
+                if let target = says.replyTo {
                     CallCircle(symbol: "message.fill", tint: DD.dim, label: tr("Reply with a message"), size: 34) {
-                        InboxRouter.shared.openMessages(to: MessageTarget(number: number, name: call.callerName ?? number))
+                        InboxRouter.shared.openMessages(to: target)
                     }
                 }
                 CallCircle(symbol: "phone.down.fill", tint: DD.bad, label: tr("Decline  Esc"), size: 34) { controls.end() }

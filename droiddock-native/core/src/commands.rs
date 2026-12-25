@@ -83,12 +83,19 @@ pub fn set_setting(app: AppHandle, state: State<AppState>, key: String, value: V
         // any other setting here, just array-shaped instead of scalar.
         "macFsEnabled" => cfg.mac_fs_enabled = flag()?,
         "quickShareEnabled" => cfg.quickshare_enabled = flag()?,
+        "quickShareAutoAccept" => {
+            cfg.quick_share_auto_accept = flag()?;
+            // The network is (re-)read below, off this lock. Until it is known
+            // the switch accepts nothing; turning it off forgets the network.
+            cfg.quick_share_auto_accept_net = None;
+        }
         "macFsRoots" => {
             cfg.mac_fs_roots = strings()?
         }
         "macInfoSync" => cfg.mac_info_sync = flag()?,
         "macMediaSync" => cfg.mac_media_sync = flag()?,
         "macMediaBrowser" => cfg.mac_media_browser = flag()?,
+        "pauseMediaOnCall" => cfg.pause_media_on_call = flag()?,
         // Read once at mount time (webdav.rs), so it applies on the next mount.
         "webdavWritable" => cfg.webdav_writable = flag()?,
         "encryptLink" => cfg.encrypt_link = flag()?,
@@ -181,6 +188,23 @@ pub fn set_setting(app: AppHandle, state: State<AppState>, key: String, value: V
     if key.starts_with("menubar") {
         statusbar::refresh_title(&app);
     }
+    if key == "quickShareEnabled" {
+        // The switch used to be saved and nothing else: Quick Share only started
+        // (or stopped) at the next launch. Apply it now. The task reads the
+        // setting itself once it holds the apply lock: two quick toggles spawn
+        // two tasks, and whichever runs last must act on the value that is
+        // saved, not on the one it was spawned with.
+        let app2 = app.clone();
+        crate::host::async_runtime::spawn(async move {
+            if let Err(e) = crate::quickshare::server::apply_setting(app2).await {
+                eprintln!("[quickshare] could not apply the setting: {e}");
+            }
+        });
+    }
+    if key == "quickShareAutoAccept" && updated.quick_share_auto_accept {
+        let app2 = app.clone();
+        crate::host::async_runtime::spawn(async move { crate::quickshare::server::arm_auto_accept(app2).await });
+    }
     if key == "usbLink" {
         // Apply or remove the `adb reverse` for attached phones right away.
         let app2 = app.clone();
@@ -269,6 +293,20 @@ pub async fn tls_status(app: &AppHandle, state: &SharedState) -> Value {
 pub async fn notif_reply(state: State<'_, SharedState>, key: String, text: String) -> Result<(), String> {
     ws_server::push(&state, json!({ "type": "reply", "key": key, "text": text })).await;
     Ok(())
+}
+
+/// The host saw the network path change (`reason: "path"`) or the Mac wake from
+/// sleep (`"wake"`). Mac-local, nothing goes on the wire: the adverts re-read
+/// the interface list now instead of on their next 30 s poll, the link probe
+/// tests the socket at once, and the adb / Bluetooth reconnect back-offs earned
+/// on the old network are forgotten.
+pub fn net_changed(_app: &AppHandle, reason: Option<&str>) {
+    if std::env::var_os("DD_TRACE_LINK").is_some() {
+        eprintln!("[net] changed ({})", reason.unwrap_or("?"));
+    }
+    crate::pacing::poke_net();
+    crate::pacing::poke_reconnect();
+    crate::ble_policy::kick_scan();
 }
 
 /// The current link state, for views that mount after the phone connected —

@@ -235,7 +235,7 @@ struct ListRow<Leading: View, Trailing: View>: View {
         }
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
-        .ddAnimation(Motion.hover, value: hovering)
+        .ddHover(hovering)
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
@@ -426,7 +426,7 @@ struct AppTile: View {
         }
         .buttonStyle(PressableButtonStyle())
         .onHover { hovering = $0 }
-        .ddAnimation(Motion.hover, value: hovering)
+        .ddHover(hovering)
         .help(name)
         .accessibilityLabel(name)
     }

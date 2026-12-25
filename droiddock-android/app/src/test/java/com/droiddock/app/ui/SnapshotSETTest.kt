@@ -47,7 +47,10 @@ class SnapshotSETTest {
             val a = Appearance(style = s, themeMode = if (dark) ThemeMode.DARK else ThemeMode.LIGHT)
             paparazzi.snapshot(name = "SET_${name}_${s.name.lowercase()}_${if (dark) "dark" else "light"}") {
                 DroidDockTheme(a, dynamicColor = false) {
-                    Box(Modifier.fillMaxSize().dockPageBackground()) { content(a) }
+                    // Final frame of the entrance motion, not frame zero (rows fade and slide in; frame zero is an empty card).
+                    androidx.compose.runtime.CompositionLocalProvider(com.droiddock.app.ui.theme.LocalDockMotion provides com.droiddock.app.ui.theme.LocalDockMotion.current.snapped()) {
+                        Box(Modifier.fillMaxSize().dockPageBackground()) { content(a) }
+                    }
                 }
             }
         }

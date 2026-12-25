@@ -19,13 +19,15 @@ struct NowPlayingView: View {
         ScrollView {
             VStack(spacing: DD.Space.xl) {
                 ViewThatFits(in: .horizontal) {
-                    HStack(alignment: .center, spacing: 36) { artwork(260); controls.frame(maxWidth: 420) }
+                    // Wide: artwork leading, controls filling the rest, so the block shares both edges with the card below.
+                    HStack(alignment: .center, spacing: DD.Space.xxl) { artwork(260); controls.frame(minWidth: 300, maxWidth: .infinity) }
                     VStack(spacing: DD.Space.xl) { artwork(220); controls.frame(maxWidth: 420) }
                 }
                 .frame(maxWidth: .infinity)
                 MacMediaShareCard()
             }
             .padding(DD.Space.content)
+            .frame(maxWidth: DD.Size.paneNarrowMaxWidth + DD.Space.content * 2)
             .frame(maxWidth: .infinity)
         }
         .onChange(of: media) { _, _ in asOf = Date() }
@@ -128,13 +130,13 @@ struct NowPlayingView: View {
             }
             .controlSize(.small)
             .onChange(of: volume) { _, v in
-                let step = Int(v.rounded())
+                let step = v.rounded().clampedInt
                 guard step != lastSentVol else { return }
                 lastSentVol = step
                 send("setvol", Double(step))
             }
             Image(systemName: "speaker.wave.3.fill").foregroundStyle(DD.dim)
-            Text("\(Int((volume / maxV * 100).rounded()))%").font(DD.Font.caption).monospacedDigit()
+            Text("\((volume / maxV * 100).rounded().clampedInt)%").font(DD.Font.caption).monospacedDigit()
                 .foregroundStyle(DD.dim).frame(width: 36, alignment: .trailing)
                 .contentTransition(.numericText())
         }
@@ -168,7 +170,7 @@ private struct TransportStyle: ButtonStyle {
             .scaleEffect(configuration.isPressed ? 0.94 : 1)
             .animation(Motion.press, value: configuration.isPressed)
             .onHover { hover = $0 }
-            .animation(Motion.hover, value: hover)
+            .ddHover(hover)
     }
 }
 

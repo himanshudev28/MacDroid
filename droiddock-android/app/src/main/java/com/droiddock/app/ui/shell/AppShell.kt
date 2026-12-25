@@ -66,7 +66,12 @@ import com.droiddock.app.ui.theme.NavLayout
 import com.droiddock.app.ui.theme.UiStyle
 import com.droiddock.app.ui.theme.DockSignature
 import com.droiddock.app.ui.theme.signature
+import com.droiddock.app.ui.theme.pageTransform
+import com.droiddock.app.ui.theme.LocalPagePan
+import com.droiddock.app.ui.theme.PagePan
 import com.droiddock.app.ui.theme.dockPageBackground
+import com.droiddock.app.ui.theme.dockScrollEdge
+import androidx.compose.foundation.layout.statusBars
 import com.droiddock.app.ui.theme.glass.GlassHost
 
 /** Destination ids. Strings (not an enum) because Prefs.defaultTab stores them. */
@@ -199,7 +204,15 @@ fun AppShell(
         if (back.committed) { delay(motion.pageMs + 140L); back.reset() }
     }
 
-    CompositionLocalProvider(LocalShellActions provides actions, LocalHubOrigin provides hubOrigin) {
+    // Each tab rests on its own part of the page's colour field.
+    val tabs = items.size
+    val here = items.indexOfFirst { it.id == current }.takeIf { it >= 0 && tabs > 1 }?.let { it / (tabs - 1f) }
+    val pan = remember { PagePan().apply { at = here ?: 0f } }
+    LaunchedEffect(here) {
+        if (here != null && here != pan.at) animate(pan.at, here, 0f, motion.smooth<Float>(0.001f)) { v, _ -> pan.at = v }
+    }
+
+    CompositionLocalProvider(LocalShellActions provides actions, LocalHubOrigin provides hubOrigin, LocalPagePan provides pan) {
         BoxWithConstraints(modifier.fillMaxSize().dockPageBackground()) {
             val wide = maxWidth >= 600.dp
             when {
@@ -219,37 +232,24 @@ fun AppShell(
 }
 
 /**
- * Tab content docks: the new page travels in from 1/14 of the width in the direction of travel and seats with the
- * personality's spatial spring (a small settle in Standard/Bouncy, none in Calm) while scaling up from 0.985; the old page
- * undocks the other way and fades in 90 ms. Predictive back plays the same undock, driven by the gesture (see
- * [BackState]). Minimal Mono (Instrument): plain fade, no travel. Animations off: swap.
+ * Tab content changes the way the current signature moves (see `DockMotion.pageTransform`): DEPTH slides past,
+ * BLOCKS docks in sideways with its pop, SHELF is lifted from the bottom edge, INSTRUMENT cuts. Predictive back plays
+ * an undock driven by the gesture (see [BackState]). Animations off: swap.
  */
 @Composable
 private fun Pages(current: String, order: List<String>, back: BackState, content: @Composable (String) -> Unit) {
     val motion = DockTheme.motion
     // Shell motion, not screen layout: the one place the page transition reads the signature.
-    val mono = DockTheme.signature == DockSignature.INSTRUMENT
+    val sig = DockTheme.signature
     val density = LocalDensity.current
     val drift = with(density) { 24.dp.toPx() }
     val corner = RoundedCornerShape(28.dp)
     AnimatedContent(
         targetState = current,
         transitionSpec = {
-            if (!motion.enabled) {
-                fadeIn(snap()) togetherWith fadeOut(snap())
-            } else if (mono) {
-                fadeIn(motion.fade()) togetherWith fadeOut(motion.fade())
-            } else {
-                val from = order.indexOf(initialState).let { if (it < 0) order.size else it }
-                val to = order.indexOf(targetState).let { if (it < 0) order.size else it }
-                val dir = if (to >= from) 1 else -1
-                val seat = motion.spatial<IntOffset>(IntOffset.VisibilityThreshold)
-                (fadeIn(tween(motion.pageMs - 60, delayMillis = 60, easing = motion.easing)) +
-                    slideInHorizontally(seat) { dir * it / 14 } +
-                    scaleIn(motion.spatial(), initialScale = 0.985f)) togetherWith
-                    (fadeOut(tween(90, easing = motion.easing)) +
-                        slideOutHorizontally(motion.exit()) { -dir * it / 20 })
-            }
+            val from = order.indexOf(initialState).let { if (it < 0) order.size else it }
+            val to = order.indexOf(targetState).let { if (it < 0) order.size else it }
+            motion.pageTransform(sig, if (to >= from) 1 else -1)
         },
         label = "dest",
         modifier = Modifier.fillMaxSize(),
@@ -279,9 +279,13 @@ private fun BarFrame(
 ) {
     val navInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val reserved = PaddingValues(bottom = dockNavBarHeight() + navInset)
+    val statusInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val pages: @Composable () -> Unit = {
         CompositionLocalProvider(LocalDockContentPadding provides reserved) {
-            Box(Modifier.fillMaxSize()) { Pages(current, items.map { it.id }, back, content) }
+            // DEPTH: rows dissolve as they pass under the status bar and the gesture bar (no-op elsewhere).
+            Box(Modifier.fillMaxSize().dockScrollEdge(top = statusInset + 6.dp, bottom = navInset + 10.dp)) {
+                Pages(current, items.map { it.id }, back, content)
+            }
         }
     }
     if (DockTheme.style == UiStyle.LIQUID_GLASS) {

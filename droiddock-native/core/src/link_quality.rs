@@ -79,6 +79,29 @@ const STALL_AFTER_MS: i64 = 12_000;
 /// direction is dead. Generous, because a pong can wait behind a busy stream.
 const ONE_WAY_STALL_MS: i64 = 30_000;
 
+/// A Wi-Fi link that has answered probes before, has been "stalled" for this
+/// long while the Mac was awake, and has delivered no frame of any kind for
+/// `REAP_SILENCE_MS` is gone: its socket is closed so the Mac says
+/// "disconnected" instead of holding a dead link until TCP gives up (minutes).
+const REAP_AFTER_STALLED: Duration = Duration::from_secs(33);
+/// The phone's own keep-alive: a WebSocket ping this often (OkHttp
+/// `pingInterval` in the Android app's `ConnectionManager`). Keep in step with it.
+const PHONE_KEEPALIVE_MS: i64 = 20_000;
+/// Two missed phone keep-alives plus slack.
+const REAP_SILENCE_MS: i64 = 2 * PHONE_KEEPALIVE_MS + 5_000;
+
+/// Pure reap rule. `stalled_for` is time spent stalled on the monotonic clock
+/// (which does not advance while the Mac sleeps, so waking up never reaps a link
+/// before it had the chance to answer). `has_echoed` keeps phone builds that
+/// never answer the JSON probe out of it: for those "stalled" proves nothing.
+/// `inbound_age_ms` is the age of the newest frame of any kind: a phone that
+/// still talks (a long upload, a late pong) is never reaped.
+fn should_reap(stalled_for: Option<Duration>, has_echoed: bool, inbound_age_ms: i64) -> bool {
+    has_echoed
+        && stalled_for.is_some_and(|d| d >= REAP_AFTER_STALLED)
+        && inbound_age_ms > REAP_SILENCE_MS
+}
+
 /// EMA weight for each new sample. Low enough to ride out a single spike.
 const ALPHA: f64 = 0.3;
 
@@ -196,6 +219,9 @@ pub async fn run(app: AppHandle, state: SharedState) {
     let mut last_transport: Option<&'static str> = None;
     let mut first = true;
     let mut last_sent_ms: i64 = 0;
+    // When the current link was first seen stalled (monotonic), for the reaper.
+    let mut stalled_since: Option<tokio::time::Instant> = None;
+    let mut net_gen = crate::pacing::net_generation();
 
     loop {
         if !first {
@@ -216,9 +242,17 @@ pub async fn run(app: AppHandle, state: SharedState) {
             tokio::select! {
                 _ = tokio::time::sleep(wait) => {}
                 _ = crate::pacing::active_changed() => {}
+                // The Mac woke up or changed network: test the socket now.
+                _ = crate::pacing::net_changed() => {}
             }
         }
         first = false;
+        // Compared, not only awaited: a poke that fired while this loop was busy still counts.
+        let gen = crate::pacing::net_generation();
+        if gen != net_gen {
+            net_gen = gen;
+            last_sent_ms = 0;
+        }
 
         let quality = app.state::<LinkQuality>();
         if !ws_server::is_connected(&state).await {
@@ -226,6 +260,7 @@ pub async fn run(app: AppHandle, state: SharedState) {
                 quality.reset();
                 last_grade = "";
             }
+            stalled_since = None;
             // Nothing to probe and nothing that can change until a phone shows
             // up, so wait for that rather than for the next tick. The reset
             // above still runs first, on the one tick that observes the drop.
@@ -248,6 +283,7 @@ pub async fn run(app: AppHandle, state: SharedState) {
                 last_transport = transport;
                 let _ = app.emit("link-quality", &report);
             }
+            stalled_since = None;
             // Re-check slowly; BLE liveness is decided by the hub, not here.
             tokio::time::sleep(ping_interval(false)).await;
             continue;
@@ -273,6 +309,24 @@ pub async fn run(app: AppHandle, state: SharedState) {
 
         let mut report = quality.report();
         report.transport = transport;
+
+        // Reaper. In fallback mode the BLE policy already closes a stalled socket;
+        // in the default "network" mode nothing did, so a phone that left Wi-Fi
+        // range (no FIN ever arrives) stayed "connected" until TCP timed out, and
+        // everything pushed meanwhile (clipboard included) went nowhere.
+        if report.grade == "stalled" {
+            let since = *stalled_since.get_or_insert_with(tokio::time::Instant::now);
+            let has_echoed = quality.last_pong_ms.load(Ordering::Relaxed) != 0;
+            let inbound_age = now_ms() - LAST_INBOUND_MS.load(Ordering::Relaxed);
+            if should_reap(Some(since.elapsed()), has_echoed, inbound_age) {
+                eprintln!("[link] Wi-Fi link silent for {inbound_age} ms with an unanswered probe; closing it");
+                stalled_since = None;
+                ws_server::kill_ws(&state).await;
+            }
+        } else {
+            stalled_since = None;
+        }
+
         if report.grade != last_grade || transport != last_transport {
             if report.grade != last_grade {
                 // The BLE policy treats "stalled" as "lost"; wake it now.
@@ -347,6 +401,30 @@ mod tests {
         q.reset_for_new_link();
         assert_eq!(q.awaiting.load(Ordering::Relaxed), 0);
         assert_ne!(q.report().grade, "stalled");
+    }
+
+    #[test]
+    fn a_silent_link_is_reaped_only_after_it_proved_it_answers_probes() {
+        let long = Some(REAP_AFTER_STALLED + Duration::from_secs(1));
+        let silent = REAP_SILENCE_MS + 1;
+        assert!(should_reap(long, true, silent));
+        // never echoed a probe (an old phone build): "stalled" proves nothing
+        assert!(!should_reap(long, false, silent));
+        // not stalled, or not for long enough (e.g. the Mac just woke up)
+        assert!(!should_reap(None, true, silent));
+        assert!(!should_reap(Some(Duration::from_secs(5)), true, silent));
+        // the phone still sends frames (upload in progress, WebSocket pings)
+        assert!(!should_reap(long, true, PHONE_KEEPALIVE_MS));
+        assert!(!should_reap(long, true, 2 * PHONE_KEEPALIVE_MS));
+        assert!(!should_reap(long, true, REAP_SILENCE_MS));
+    }
+
+    #[test]
+    fn reaping_starts_after_the_stall_and_the_phones_keepalives() {
+        // The time to "stalled" plus the reap window must cover two missed phone keep-alives.
+        assert!(STALL_AFTER_MS + REAP_AFTER_STALLED.as_millis() as i64 >= REAP_SILENCE_MS);
+        assert!(REAP_SILENCE_MS > 2 * PHONE_KEEPALIVE_MS);
+        assert_eq!(REAP_SILENCE_MS, 45_000, "the reap window moved: check it against the phone's ping interval");
     }
 
     #[test]

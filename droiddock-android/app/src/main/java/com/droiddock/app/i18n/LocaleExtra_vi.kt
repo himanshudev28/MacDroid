@@ -85,7 +85,7 @@ internal val extra_vi: Map<String, String> = mapOf(
     "Find DroidDock and turn it on" to "Tìm DroidDock và bật lên",
     "Finish setting up Bluetooth fallback" to "Hoàn tất thiết lập Bluetooth dự phòng",
     "Five tabs, as before" to "Năm tab, như trước",
-    "Floating glass over a slowly drifting aurora." to "Kính nổi trên nền cực quang trôi chậm.",
+    "Clear floating glass that bends what's behind it." to "Kính nổi trong suốt, bẻ cong những gì phía sau.",
     "Follows your wallpaper (Material You)" to "Theo hình nền của bạn (Material You)",
     "Four tabs. Clipboard opens from Home" to "Bốn tab. Bảng nhớ tạm mở từ Trang chủ",
     "From Mac" to "Từ Mac",

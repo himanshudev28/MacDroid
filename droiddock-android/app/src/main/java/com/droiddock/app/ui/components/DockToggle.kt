@@ -206,11 +206,12 @@ fun DockCircleToggle(
         Box(
             Modifier
                 .size(size)
-                .dockPress(interaction)
+                // Glow outside the press layer: DEPTH masks its press light to the layer's own bounds.
                 .dockGlow(shape, 0.6f, visible = checked && !mono)
+                .dockPress(interaction)
                 .then(
                     if (frostActive()) Modifier.glassControl(
-                        shape, if (checked) s.primary.copy(alpha = 0.90f) else d.raised.copy(alpha = 0.62f),
+                        shape, if (checked) s.primary.copy(alpha = 0.90f) else com.droiddock.app.ui.theme.glass.glassControlFill(1f),
                     )
                     else if (mono) Modifier.clip(shape).background(d.raised)
                         .drawBehind { drawRect(s.onSurface, topLeft = androidx.compose.ui.geometry.Offset(0f, this.size.height * (1f - level))) }

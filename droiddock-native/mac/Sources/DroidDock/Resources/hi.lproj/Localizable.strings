@@ -16,6 +16,7 @@
 "A link or script asked DroidDock to start desktop mode on your phone." = "एक लिंक या स्क्रिप्ट ने DroidDock से आपके फ़ोन पर डेस्कटॉप मोड शुरू करने को कहा।";
 "A number and a message are required" = "एक नंबर और एक संदेश ज़रूरी है";
 "A script is asking DroidDock to make your phone ring." = "एक स्क्रिप्ट DroidDock से आपका फ़ोन बजाने को कह रही है।";
+"A script wants to open {host} in your phone's browser." = "एक स्क्रिप्ट आपके फ़ोन के ब्राउज़र में {host} खोलना चाहती है।";
 "A script wants to send a text from your phone to {number}." = "एक स्क्रिप्ट आपके फ़ोन से {number} को टेक्स्ट भेजना चाहती है।";
 "A script wants to send {n} file to your phone's Downloads folder." = "एक स्क्रिप्ट आपके फ़ोन के डाउनलोड फ़ोल्डर में {n} फ़ाइल भेजना चाहती है।";
 "A script wants to send {n} files to your phone's Downloads folder." = "एक स्क्रिप्ट आपके फ़ोन के डाउनलोड फ़ोल्डर में {n} फ़ाइलें भेजना चाहती है।";
@@ -37,12 +38,14 @@
 "About" = "परिचय";
 "Accent colour" = "एक्सेंट रंग";
 "Accept" = "स्वीकारें";
+"Accept from my phone automatically" = "मेरे फ़ोन से अपने-आप स्वीकार करें";
 "Accept only if this code matches the one on the sending device." = "तभी स्वीकारें जब यह कोड भेजने वाले डिवाइस के कोड से मेल खाता हो।";
 "Accept the capture request to start streaming." = "स्ट्रीमिंग शुरू करने के लिए कैप्चर अनुरोध स्वीकारें।";
 "Accessibility" = "एक्सेसिबिलिटी";
 "Accessibility permission" = "एक्सेसिबिलिटी अनुमति";
 "Action" = "कार्रवाई";
 "Active" = "चल रहे";
+"Actual size" = "वास्तविक आकार";
 "Add" = "जोड़ें";
 "Add a rule" = "नियम जोड़ें";
 "Add folder" = "फ़ोल्डर जोड़ें";
@@ -68,9 +71,11 @@
 "Allow" = "अनुमति दें";
 "Allow Bluetooth" = "ब्लूटूथ की अनुमति दें";
 "Allow Bluetooth to finish setting up Wi-Fi fallback" = "Wi-Fi फ़ॉलबैक सेट अप पूरा करने के लिए ब्लूटूथ की अनुमति दें";
+"Allow DroidDock to control {app} in System Settings > Privacy & Security > Automation." = "सिस्टम सेटिंग्ज़ > गोपनीयता और सुरक्षा > ऑटोमेशन में DroidDock को {app} नियंत्रित करने की अनुमति दें।";
 "Allow Once" = "एक बार अनुमति दें";
 "Allow USB debugging on the phone (tap Allow in the dialog), then it will appear as ready." = "फ़ोन पर USB डिबगिंग की अनुमति दें (डायलॉग में “अनुमति दें” दबाएँ), फिर वह तैयार के रूप में दिखेगा।";
 "Allow a few things" = "कुछ चीज़ों की अनुमति दें";
+"Allow a script to open a web page on your phone?" = "किसी स्क्रिप्ट को आपके फ़ोन पर वेब पेज खोलने की अनुमति दें?";
 "Allow a script to ring your phone?" = "क्या किसी स्क्रिप्ट को आपका फ़ोन बजाने दें?";
 "Allow a script to send a text message?" = "क्या किसी स्क्रिप्ट को टेक्स्ट संदेश भेजने दें?";
 "Allow a script to send files to your phone?" = "क्या किसी स्क्रिप्ट को आपके फ़ोन पर फ़ाइलें भेजने दें?";
@@ -148,6 +153,7 @@
 "Bit rate" = "बिट रेट";
 "Bitrate" = "बिटरेट";
 "Blank the phone screen" = "फ़ोन की स्क्रीन बंद रखें";
+"Blocked" = "ब्लॉक की गई";
 "Blocked an unencrypted connection from {name}, which normally connects securely. Update DroidDock on the phone." = "{name} से एक बिना एन्क्रिप्शन वाला कनेक्शन रोका गया, जो आम तौर पर सुरक्षित तरीके से कनेक्ट होता है। फ़ोन पर DroidDock अपडेट करें।";
 "Blocked an unencrypted connection from {name}. If this is your phone, use Reset pairing in Settings and pair it again." = "{name} से एक बिना एन्क्रिप्शन वाला कनेक्शन रोका गया। अगर यह आपका फ़ोन है, तो सेटिंग्स में ‘पेयरिंग रीसेट करें’ इस्तेमाल करें और फिर से पेयर करें।";
 "Bluetooth" = "ब्लूटूथ";
@@ -173,11 +179,13 @@
 "Call alert" = "कॉल अलर्ट";
 "Call alerts" = "कॉल अलर्ट";
 "Call back" = "वापस कॉल करें";
+"Call history is off" = "कॉल इतिहास बंद है";
 "Call via phone" = "फ़ोन से कॉल करें";
 "Call {name}" = "{name} को कॉल करें";
 "Calling {name}…" = "{name} को कॉल हो रहा है…";
 "Calling…" = "कॉल हो रहा है…";
 "Calls" = "कॉल";
+"Calls made and received on your phone appear here." = "आपके फ़ोन पर की गई और आई कॉल यहाँ दिखाई देती हैं।";
 "Calls ring through" = "कॉल यहाँ भी बजती हैं";
 "Camera" = "कैमरा";
 "Camera live" = "कैमरा चालू";
@@ -300,6 +308,7 @@
 "Copy Number" = "नंबर कॉपी करें";
 "Copy Package Name" = "पैकेज नाम कॉपी करें";
 "Copy Serial" = "सीरियल कॉपी करें";
+"Copy a still" = "एक तस्वीर कॉपी करें";
 "Copy code" = "कोड कॉपी करें";
 "Copy codes automatically" = "कोड अपने आप कॉपी करें";
 "Copy command" = "कमांड कॉपी करें";
@@ -338,6 +347,7 @@
 "Date Modified" = "संशोधन तिथि";
 "Decline" = "अस्वीकारें";
 "Decline  Esc" = "अस्वीकारें  Esc";
+"Declined" = "अस्वीकृत";
 "Declined on the other device" = "दूसरे डिवाइस पर अस्वीकार किया गया";
 "Default" = "डिफ़ॉल्ट";
 "Default uses macOS banners and falls back to DroidDock's own if they are off." = "डिफ़ॉल्ट macOS बैनर इस्तेमाल करता है और बंद होने पर DroidDock के अपने बैनर दिखाता है।";
@@ -368,6 +378,8 @@
 "Dismissing a notification here dismisses it on the phone, and the other way round." = "यहाँ सूचना हटाने पर वह फ़ोन पर भी हट जाती है, और इसका उल्टा भी।";
 "Display size" = "डिस्प्ले का आकार";
 "Do nothing" = "कुछ न करें";
+"Dock to the left edge" = "बाएँ किनारे पर डॉक करें";
+"Dock to the right edge" = "दाएँ किनारे पर डॉक करें";
 "Dock your phone" = "अपना फ़ोन जोड़ें";
 "Document" = "दस्तावेज़";
 "Don't Allow" = "अनुमति न दें";
@@ -376,6 +388,7 @@
 "Downloaded tools (ADB)" = "डाउनलोड किए गए टूल (ADB)";
 "Downloading… {p}%" = "डाउनलोड हो रहा है… {p}%";
 "Download…" = "डाउनलोड करें…";
+"Drag it to put a still in another app." = "किसी दूसरे ऐप में तस्वीर रखने के लिए इसे खींचें।";
 "Draggable windows" = "खींचने योग्य विंडो";
 "DroidDock banner" = "DroidDock बैनर";
 "DroidDock closed unexpectedly last time. Settings › Crash reports can show the report in Finder." = "पिछली बार DroidDock अचानक बंद हो गया था। सेटिंग्स › क्रैश रिपोर्ट से रिपोर्ट Finder में दिखाई जा सकती है।";
@@ -419,6 +432,7 @@
 "File not found: {name}" = "फ़ाइल नहीं मिली: {name}";
 "Files" = "फ़ाइलें";
 "Files & Sharing" = "फ़ाइलें और शेयरिंग";
+"Files from your phone are not accepted automatically on this network. To allow it here, turn \"Accept from my phone automatically\" off and on again in Settings." = "इस नेटवर्क पर आपके फ़ोन की फ़ाइलें अपने-आप स्वीकार नहीं की जातीं। यहाँ इसकी अनुमति देने के लिए, सेटिंग्स में “मेरे फ़ोन से अपने-आप स्वीकार करें” को बंद करके फिर से चालू करें।";
 "Files moving between your phone and this Mac show up here, with live speed and time left." = "आपके फ़ोन और इस Mac के बीच भेजी जा रही फ़ाइलें यहाँ लाइव स्पीड और बचे समय के साथ दिखती हैं।";
 "Files, photos and mirroring need Wi-Fi. Join the same network as the Mac to get them back." = "फ़ाइलों, फ़ोटो और मिररिंग के लिए Wi-Fi चाहिए। इन्हें वापस पाने के लिए Mac वाले नेटवर्क से जुड़ें।";
 "Filter by App" = "ऐप के अनुसार फ़िल्टर करें";
@@ -481,9 +495,13 @@
 "Hang up" = "कॉल काटें";
 "Health" = "स्वास्थ्य";
 "Hidden" = "छिपा हुआ";
+"Hidden now: the screen is being mirrored." = "अभी छिपा है: स्क्रीन मिरर की जा रही है।";
+"Hidden now: the screen is being shared or recorded." = "अभी छिपा है: स्क्रीन शेयर या रिकॉर्ड की जा रही है।";
+"Hidden now: this Mac is locked." = "अभी छिपा है: यह Mac लॉक है।";
 "Hide" = "छिपाएँ";
 "Hide Dock icon" = "Dock आइकन छिपाएँ";
 "Hide Widget" = "विजेट छिपाएँ";
+"Hide content when locked or mirrored" = "लॉक या मिरर होने पर सामग्री छिपाएँ";
 "Hide phone" = "फ़ोन छिपाएँ";
 "Hide player" = "प्लेयर छिपाएँ";
 "Hiding the preview shows “New notification” in banners instead of the message." = "पूर्वावलोकन छिपाने पर बैनर में संदेश की जगह “नई सूचना” दिखती है।";
@@ -511,6 +529,7 @@
 "Inbox" = "इनबॉक्स";
 "Include media websites" = "मीडिया वेबसाइटें शामिल करें";
 "Include ⌃, ⌥ or ⌘ so it doesn't interfere with typing." = "⌃, ⌥ या ⌘ शामिल करें ताकि टाइपिंग में बाधा न आए।";
+"Incoming" = "इनकमिंग";
 "Incoming call" = "आ रही कॉल";
 "Incoming call on your phone" = "आपके फ़ोन पर कॉल आ रही है";
 "Incoming calls show a Mac alert with the caller's name and number — answer or decline it right there, and manage the call without picking up the phone." = "आने वाली कॉल पर Mac पर नाम और नंबर के साथ सूचना दिखती है — वहीं से कॉल उठाएँ या काटें, और फ़ोन उठाए बिना कॉल संभालें।";
@@ -549,6 +568,7 @@
 "Language" = "भाषा";
 "Large-screen layouts and freeform windows." = "बड़ी स्क्रीन के लेआउट और फ़्रीफ़ॉर्म विंडो।";
 "Large-screen layouts, bigger touch targets." = "बड़ी स्क्रीन के लेआउट, बड़े टच क्षेत्र।";
+"Larger" = "बड़ा";
 "Latency" = "विलंबता";
 "Later" = "बाद में";
 "Launch at login" = "लॉगिन पर शुरू करें";
@@ -582,6 +602,8 @@
 "Local Network" = "लोकल नेटवर्क";
 "Lock phone screen" = "फ़ोन की स्क्रीन लॉक करें";
 "Lock the pairing code" = "पेयरिंग कोड लॉक करें";
+"Locked" = "लॉक है";
+"Locked, screen off" = "लॉक है, स्क्रीन बंद";
 "Logs & crash reports" = "लॉग और क्रैश रिपोर्ट";
 "Longest edge of the streamed image. The single biggest bandwidth lever — “Phone” sends the device's own resolution." = "भेजी जा रही तस्वीर की सबसे लंबी भुजा। बैंडविड्थ पर सबसे बड़ा असर इसी का होता है — “फ़ोन” चुनने पर डिवाइस का अपना रिज़ॉल्यूशन जाता है।";
 "Looking for nearby devices…" = "आस-पास के डिवाइस खोजे जा रहे हैं…";
@@ -603,7 +625,7 @@
 "Mac windows need a USB or wireless ADB connection." = "Mac विंडो के लिए USB या वायरलेस ADB कनेक्शन चाहिए।";
 "Mac → Phone" = "Mac → फ़ोन";
 "Makes a new pairing code. Use it if the code was shared or a phone should lose access." = "नया पेयरिंग कोड बनाता है। कोड साझा हो गया हो या किसी फ़ोन की पहुँच हटानी हो, तो इसका उपयोग करें।";
-"Makes this Mac appear in the Quick Share sheet of nearby Android, ChromeOS and Windows devices. Every transfer must be accepted here and the code must match. While on, the Mac is visible to everyone nearby." = "इस Mac को आस-पास के Android, ChromeOS और Windows डिवाइस की Quick Share शीट में दिखाता है। हर ट्रांसफ़र यहाँ स्वीकार करना होगा और कोड मेल खाना चाहिए। चालू रहने पर Mac आस-पास सभी को दिखता है।";
+"Makes this Mac appear in the Quick Share sheet of nearby Android, ChromeOS and Windows devices. Every transfer must be accepted here and the code must match, unless it comes from your phone and automatic accept is on. While on, the Mac is visible to everyone nearby." = "इस Mac को आस-पास के Android, ChromeOS और Windows डिवाइस की Quick Share शीट में दिखाता है। हर ट्रांसफ़र यहाँ स्वीकार करना होगा और कोड मेल खाना चाहिए, सिवाय तब जब वह आपके फ़ोन से आए और अपने-आप स्वीकार करना चालू हो। चालू रहने पर Mac आस-पास सभी को दिखता है।";
 "Makes this Mac appear in the Quick Share sheet on any nearby Android, ChromeOS or Windows device — no DroidDock needed on the sender. Every transfer still has to be accepted here, and the code shown must match the sender's. Off by default: Quick Share's “contacts only” mode needs Google account access this app doesn't have, so while it's on, this Mac is visible to everyone on the network." = "इससे यह Mac आस-पास के किसी भी Android, ChromeOS या Windows डिवाइस की Quick Share सूची में दिखने लगता है — भेजने वाले को DroidDock की ज़रूरत नहीं। हर ट्रांसफ़र यहाँ स्वीकारना ही होगा, और दिखाया गया कोड भेजने वाले के कोड से मेल खाना चाहिए। डिफ़ॉल्ट रूप से बंद: Quick Share के “केवल संपर्क” मोड के लिए Google खाते की जो पहुँच चाहिए वह इस ऐप के पास नहीं है, इसलिए चालू रहने पर यह Mac नेटवर्क पर सबको दिखता है।";
 "Matches" = "मेल खाते";
 "Maximum length" = "अधिकतम लंबाई";
@@ -636,7 +658,10 @@
 "Mirroring, the second screen and cable features need Android platform tools." = "मिररिंग, दूसरी स्क्रीन और केबल फ़ीचर के लिए Android platform tools चाहिए।";
 "Mirrors a second, virtual Android display instead of the phone's own screen — the phone stays usable. Needs Android 11+ and scrcpy 3.0 or newer." = "फ़ोन की अपनी स्क्रीन के बजाय एक दूसरी, वर्चुअल Android डिस्प्ले मिरर करता है — फ़ोन इस्तेमाल लायक बना रहता है। इसके लिए Android 11+ और scrcpy 3.0 या नया चाहिए।";
 "Mirrors a second, virtual Android display instead of the phone's own screen. The phone stays usable. Needs Android 11+ and scrcpy 3.0 or newer." = "फ़ोन की अपनी स्क्रीन के बजाय एक दूसरा, वर्चुअल Android डिस्प्ले मिरर करता है। फ़ोन इस्तेमाल करने लायक बना रहता है। Android 11+ और scrcpy 3.0 या नया चाहिए।";
+"Missed" = "मिस्ड";
 "Missed call" = "छूटी हुई कॉल";
+"Mobile signal: {n} bar of 4" = "मोबाइल सिग्नल: 4 में से {n} बार";
+"Mobile signal: {n} bars of 4" = "मोबाइल सिग्नल: 4 में से {n} बार";
 "Model" = "मॉडल";
 "More" = "और";
 "More Options in Settings…" = "सेटिंग में और विकल्प…";
@@ -682,6 +707,7 @@
 "No ADB device connected" = "कोई ADB डिवाइस जुड़ा नहीं है";
 "No ADB device. Opened {name} on your phone instead." = "कोई ADB डिवाइस नहीं। इसके बजाय {name} आपके फ़ोन पर खोला गया।";
 "No ADB devices found." = "कोई ADB डिवाइस नहीं मिला।";
+"No Safari or Chrome window is open" = "Safari या Chrome की कोई विंडो खुली नहीं है";
 "No apps found" = "कोई ऐप नहीं मिला";
 "No apps match." = "कोई ऐप मेल नहीं खाता।";
 "No apps open" = "कोई ऐप खुला नहीं है";
@@ -692,6 +718,7 @@
 "No crashes recorded." = "कोई क्रैश दर्ज नहीं।";
 "No device connected" = "कोई डिवाइस कनेक्ट नहीं";
 "No files to send" = "भेजने के लिए कोई फ़ाइल नहीं";
+"No internet" = "इंटरनेट नहीं है";
 "No match for “{q}”" = "“{q}” के लिए कोई मेल नहीं";
 "No matches" = "कोई मेल नहीं";
 "No matching contacts" = "कोई मेल खाता संपर्क नहीं";
@@ -702,6 +729,7 @@
 "No phone is linked" = "कोई फ़ोन लिंक नहीं है";
 "No phone linked" = "कोई फ़ोन जुड़ा नहीं";
 "No photos yet" = "अभी कोई फ़ोटो नहीं";
+"No recent calls" = "कोई हालिया कॉल नहीं";
 "No results" = "कोई परिणाम नहीं";
 "No sidebar. Your phone sits in the toolbar and a floating dock takes you anywhere." = "कोई साइडबार नहीं। फ़ोन टूलबार में रहता है और तैरता डॉक आपको कहीं भी ले जाता है।";
 "No transfers yet" = "अभी तक कोई ट्रांसफ़र नहीं";
@@ -751,7 +779,9 @@
 "Off – keep in list" = "बंद – सूची में रखें";
 "Offline" = "ऑफ़लाइन";
 "On" = "चालू";
+"On Wi-Fi" = "Wi-Fi पर";
 "On a call" = "कॉल पर";
+"On mobile data ({type})" = "मोबाइल डेटा पर ({type})";
 "On the other device, open Quick Share and set it to be visible to everyone or your contacts." = "दूसरे डिवाइस पर Quick Share खोलें और उसे सभी या आपके संपर्कों को दिखने के लिए सेट करें।";
 "On the phone open Settings › Developer options › Wireless debugging." = "फ़ोन पर सेटिंग्स › डेवलपर विकल्प › वायरलेस डिबगिंग खोलें।";
 "On the phone open Wireless debugging › Pair device with pairing code, then type the address and 6-digit code it shows." = "फ़ोन पर वायरलेस डिबगिंग › पेयरिंग कोड से डिवाइस पेयर करें खोलें, फिर वहाँ दिखने वाला पता और 6 अंकों का कोड टाइप करें।";
@@ -786,9 +816,12 @@
 "Open apps on" = "ऐप्स यहाँ खोलें";
 "Open apps on this Mac" = "ऐप्स इसी Mac पर खोलें";
 "Open at login" = "लॉगिन पर खोलें";
+"Open browser tab on phone" = "ब्राउज़र टैब फ़ोन पर खोलें";
 "Open command bar" = "कमांड बार खोलें";
 "Open in Contacts" = "संपर्क में खोलें";
 "Open in Mac Window" = "Mac विंडो में खोलें";
+"Open link from phone" = "फ़ोन से आया लिंक खोलें";
+"Open links from my phone automatically" = "मेरे फ़ोन के लिंक अपने-आप खोलें";
 "Open menu-bar panel" = "मेन्यू-बार पैनल खोलें";
 "Open messages" = "संदेश खोलें";
 "Open on Click…" = "क्लिक पर खोलें…";
@@ -801,9 +834,11 @@
 "Open release page" = "रिलीज़ पेज खोलें";
 "Open second screen" = "दूसरी स्क्रीन खोलें";
 "Open video" = "वीडियो खोलें";
+"Open web pages on phone" = "फ़ोन पर वेब पेज खोलना";
 "Open {app} on phone" = "फ़ोन पर {app} खोलें";
 "Open {name}" = "{name} खोलें";
 "Opened on your phone — Wi-Fi is off, so it can't be shown here" = "आपके फ़ोन पर खोला गया: Wi-Fi बंद है, इसलिए यहाँ नहीं दिखाया जा सकता";
+"Opened on your phone: {host}" = "आपके फ़ोन पर खोला गया: {host}";
 "Opened phone files" = "खोली गई फ़ोन फ़ाइलें";
 "Opened the release page." = "रिलीज़ पेज खोला गया।";
 "Opened {app} in its own window" = "{app} अपनी विंडो में खुल गया";
@@ -821,6 +856,7 @@
 "Optional. Needed to control your Mac from your phone." = "वैकल्पिक। फ़ोन से अपना Mac नियंत्रित करने के लिए ज़रूरी।";
 "Optional: adb and scrcpy" = "वैकल्पिक: adb और scrcpy";
 "Options for {app}" = "{app} के विकल्प";
+"Outgoing" = "आउटगोइंग";
 "Outgoing call" = "जा रही कॉल";
 "PHOTO" = "फ़ोटो";
 "PIN {pin}" = "PIN {pin}";
@@ -856,6 +892,7 @@
 "Pause" = "रोकें";
 "Pause  Space" = "रोकें  Space";
 "Pause DroidDock" = "DroidDock रोकें";
+"Pause Mac audio during calls" = "कॉल के दौरान Mac का ऑडियो पॉज़ करें";
 "Pause Notifications" = "नोटिफ़िकेशन रोकें";
 "Pause Notifications for 1 Hour" = "नोटिफ़िकेशन 1 घंटे के लिए रोकें";
 "Pause USB mirroring while its window is hidden" = "विंडो छिपी होने पर USB मिररिंग रोकें";
@@ -901,6 +938,7 @@
 "Phone panel" = "फ़ोन पैनल";
 "Phone panel hidden to fit" = "जगह कम होने से फ़ोन पैनल छिपाया गया";
 "Phone screen" = "फ़ोन की स्क्रीन";
+"Phone status" = "फ़ोन की स्थिति";
 "Phone storage as a volume" = "फ़ोन स्टोरेज वॉल्यूम के रूप में";
 "Phone tabs" = "फ़ोन टैब";
 "Phone volume" = "फ़ोन वॉल्यूम";
@@ -935,6 +973,7 @@
 "Pop-up" = "पॉप-अप";
 "Pop-up shows a floating panel with Answer and Decline. Banner uses a notification banner. Once a call is answered, its controls always appear." = "पॉप-अप उत्तर और अस्वीकार वाला तैरता पैनल दिखाता है। बैनर सूचना बैनर इस्तेमाल करता है। कॉल उठाने के बाद उसके नियंत्रण हमेशा दिखते हैं।";
 "Port" = "पोर्ट";
+"Port {port} is already in use. Another copy of DroidDock is probably running: quit it, or change the port in Settings." = "पोर्ट {port} पहले से उपयोग में है। संभवतः DroidDock की एक और कॉपी चल रही है : उसे बंद करें, या सेटिंग्ज़ में पोर्ट बदलें।";
 "Prefer ADB mirroring when available" = "उपलब्ध होने पर ADB मिररिंग को प्राथमिकता दें";
 "Preset" = "प्रीसेट";
 "Press shortcut…" = "शॉर्टकट दबाएँ…";
@@ -945,6 +984,7 @@
 "Previous  ⌘←" = "पिछला  ⌘←";
 "Priority" = "प्राथमिकता";
 "Privacy" = "गोपनीयता";
+"Private number" = "निजी नंबर";
 "Project on GitHub" = "GitHub पर प्रोजेक्ट";
 "Pull everything already on the phone, not just new items going forward" = "सिर्फ़ आगे की नई चीज़ें नहीं, फ़ोन पर पहले से मौजूद सब कुछ भी लाएँ";
 "Pull everything already on the phone, not just new items." = "फ़ोन पर पहले से मौजूद सब कुछ खींचें, सिर्फ़ नए आइटम नहीं।";
@@ -1034,6 +1074,7 @@
 "Ring for calls" = "कॉल के लिए रिंग";
 "Ring my phone" = "मेरा फ़ोन बजाएँ";
 "Ring phone" = "फ़ोन बजाएँ";
+"Ringer on" = "रिंगर चालू";
 "Ringing your phone — it stops itself after a minute" = "आपका फ़ोन बज रहा है — एक मिनट बाद अपने आप बंद हो जाएगा";
 "Ringing your phone. It stops by itself after a minute." = "आपका फ़ोन बजाया जा रहा है। यह एक मिनट बाद अपने-आप रुक जाता है।";
 "Rotate the picture" = "तस्वीर घुमाएँ";
@@ -1154,6 +1195,7 @@
 "Shortcut {keys} is already used by another DroidDock action" = "शॉर्टकट {keys} पहले से DroidDock की किसी दूसरी क्रिया में इस्तेमाल हो रहा है";
 "Shortcut {keys} is taken by another app" = "शॉर्टकट {keys} किसी दूसरे ऐप ने ले रखा है";
 "Shortcuts" = "शॉर्टकट";
+"Show" = "दिखाएँ";
 "Show Android bars in app windows" = "ऐप विंडो में Android बार दिखाएँ";
 "Show Copy code button" = "कोड कॉपी बटन दिखाएँ";
 "Show Downloads in Finder" = "डाउनलोड Finder में दिखाएँ";
@@ -1201,6 +1243,7 @@
 "Skip" = "छोड़ें";
 "Skip the screen-share prompt" = "स्क्रीन शेयर प्रॉम्प्ट छोड़ें";
 "Slide left to let the desktop show through the window, right for a solid window. Text stays readable at every setting." = "डेस्कटॉप दिखाने के लिए बाएँ, ठोस विंडो के लिए दाएँ खिसकाएँ। हर सेटिंग में टेक्स्ट पठनीय रहता है।";
+"Smaller" = "छोटा";
 "Software update" = "सॉफ़्टवेयर अपडेट";
 "Solid panels instead of translucent ones. Also follows the macOS accessibility setting." = "पारदर्शी पैनलों की जगह ठोस पैनल। macOS की एक्सेसिबिलिटी सेटिंग का भी पालन करता है।";
 "Something went wrong" = "कुछ गड़बड़ हो गई";
@@ -1283,6 +1326,7 @@
 "Text sent to phone" = "टेक्स्ट फ़ोन पर भेजा गया";
 "That Mac app is no longer installed" = "वह Mac ऐप अब इंस्टॉल नहीं है";
 "That didn't take. Right-click DroidDock in the Dock › Options › Assign To › None." = "यह नहीं हुआ। Dock में DroidDock पर राइट-क्लिक करें › विकल्प › असाइन करें › कोई नहीं।";
+"That is not a web link" = "यह वेब लिंक नहीं है";
 "That lens isn't available" = "वह लेंस उपलब्ध नहीं है";
 "That notification is gone" = "वह सूचना अब मौजूद नहीं है";
 "That notification is gone — opened {app}" = "वह सूचना अब मौजूद नहीं है, {app} खोला गया";
@@ -1293,8 +1337,10 @@
 "The camera window turns to portrait or landscape as you hold the phone. You can also rotate it by hand with R." = "फ़ोन पकड़ने के तरीके के अनुसार कैमरा विंडो पोर्ट्रेट या लैंडस्केप में बदलती है। आप R से इसे हाथ से भी घुमा सकते हैं।";
 "The current Mac clipboard would be copied to your phone." = "Mac का मौजूदा क्लिपबोर्ड आपके फ़ोन पर कॉपी हो जाएगा।";
 "The file has been moved or deleted" = "फ़ाइल हटा दी गई है या कहीं और ले जाई गई है";
+"The front {app} window has no web page" = "सबसे आगे वाली {app} विंडो में कोई वेब पेज नहीं है";
 "The in-app mirror needs scrcpy." = "ऐप के भीतर वाले मिरर के लिए scrcpy चाहिए।";
 "The link is slow" = "लिंक धीमा है";
+"The page in your front Safari or Chrome window" = "आपकी सबसे आगे वाली Safari या Chrome विंडो का पेज";
 "The phone dials back in by itself. Give it a few seconds, and keep both on the same network." = "फ़ोन ख़ुद फिर से जुड़ जाता है। कुछ सेकंड दें, और दोनों को एक ही नेटवर्क पर रखें।";
 "The phone didn't answer. Check that it's nearby and try again." = "फ़ोन ने जवाब नहीं दिया। देखें कि वह पास में है और फिर कोशिश करें।";
 "The phone finds this Mac again by itself over Bonjour on most networks. If it doesn't, scan the new QR code once." = "ज़्यादातर नेटवर्क पर फ़ोन Bonjour से इस Mac को खुद ढूँढ लेता है। न मिले तो नया QR कोड एक बार स्कैन करें।";
@@ -1323,12 +1369,14 @@
 "This is a system shortcut ({name})." = "यह एक सिस्टम शॉर्टकट है ({name})।";
 "This is a test notification. If you can read this, banners work." = "यह एक परीक्षण सूचना है। यदि आप इसे पढ़ सकते हैं, तो बैनर काम कर रहे हैं।";
 "This link is not encrypted" = "यह लिंक एन्क्रिप्टेड नहीं है";
+"This network could not be identified, so files from your phone will still ask first." = "इस नेटवर्क की पहचान नहीं हो सकी, इसलिए आपके फ़ोन की फ़ाइलों के लिए अब भी पहले पूछा जाएगा।";
 "This screen is being rebuilt in native SwiftUI." = "यह स्क्रीन नेटिव SwiftUI में दोबारा बनाई जा रही है।";
 "This window" = "यह विंडो";
 "Thumbnail" = "थंबनेल";
 "Thumbnails, album art and app icons held in memory." = "मेमोरी में रखे थंबनेल, एल्बम आर्ट और ऐप आइकन।";
 "To Mac" = "Mac पर";
 "To Phone" = "फ़ोन पर";
+"To see recent calls here, open DroidDock on your phone and allow it to read the call log. If that option is missing, update DroidDock on the phone." = "हालिया कॉल यहाँ देखने के लिए, अपने फ़ोन पर DroidDock खोलें और उसे कॉल लॉग पढ़ने की अनुमति दें। यदि वह विकल्प मौजूद न हो, तो फ़ोन पर DroidDock अपडेट करें।";
 "To:" = "प्रति:";
 "Today" = "आज";
 "Token" = "टोकन";
@@ -1337,6 +1385,7 @@
 "Transfers" = "ट्रांसफ़र";
 "Transfers in flight" = "चल रहे ट्रांसफ़र";
 "Tries the last wireless address again" = "पिछला वायरलेस पता फिर आज़माता है";
+"Trusts your phone's network address: anything that arrives from that address is saved without asking. Works only on the Wi-Fi network where you turn this on, and only while the phone is linked with encryption." = "आपके फ़ोन के नेटवर्क पते पर भरोसा करता है : उस पते से आने वाली हर चीज़ बिना पूछे सहेज ली जाती है। केवल उसी Wi-Fi नेटवर्क पर काम करता है जहाँ आप इसे चालू करते हैं, और केवल तब, जब फ़ोन एन्क्रिप्शन के साथ लिंक हो।";
 "Try Again" = "फिर कोशिश करें";
 "Try again" = "फिर कोशिश करें";
 "Turn all off everywhere" = "सभी को हर जगह बंद करें";
@@ -1363,6 +1412,7 @@
 "Unknown track" = "अज्ञात ट्रैक";
 "Unlock to show" = "दिखाने के लिए अनलॉक करें";
 "Unlock your phone to see it" = "देखने के लिए अपना फ़ोन अनलॉक करें";
+"Unlocked" = "अनलॉक है";
 "Unmount" = "अनमाउंट करें";
 "Unmute" = "अनम्यूट करें";
 "Unmute Mac banners" = "Mac बैनर अनम्यूट करें";
@@ -1396,6 +1446,7 @@
 "Verifying…" = "जाँच हो रही है…";
 "Version" = "संस्करण";
 "Version {v}" = "संस्करण {v}";
+"Vibrate only" = "केवल वाइब्रेशन";
 "Video" = "वीडियो";
 "Video bit rate for both Wi-Fi and ADB mirroring. Higher is sharper and uses more Wi-Fi; drop it if the mirror stutters on a busy network." = "वाई-फ़ाई और ADB दोनों मिररिंग के लिए वीडियो बिट रेट। ज़्यादा रखने पर तस्वीर साफ़ होती है पर वाई-फ़ाई ज़्यादा लगता है; व्यस्त नेटवर्क पर मिरर अटके तो इसे घटा दें।";
 "Video codec" = "वीडियो कोडेक";
@@ -1404,6 +1455,7 @@
 "Virtual display" = "वर्चुअल डिस्प्ले";
 "Virtual display for desktop mode. “Auto” derives a landscape size from this Mac's screen — a phone left to choose picks its own portrait shape." = "डेस्कटॉप मोड के लिए वर्चुअल डिस्प्ले। “ऑटो” इस Mac की स्क्रीन से एक लैंडस्केप आकार निकालता है — फ़ोन पर छोड़ दें तो वह अपना पोर्ट्रेट आकार चुनता है।";
 "Virtual displays need scrcpy 3.0 or newer. Run `brew upgrade scrcpy`, then reopen DroidDock." = "वर्चुअल डिस्प्ले के लिए scrcpy 3.0 या नया चाहिए। `brew upgrade scrcpy` चलाएँ, फिर DroidDock दोबारा खोलें।";
+"Voicemail" = "वॉइसमेल";
 "Volume" = "वॉल्यूम";
 "Waiting" = "प्रतीक्षा में";
 "Waiting for Bluetooth permission" = "ब्लूटूथ अनुमति की प्रतीक्षा";
@@ -1426,8 +1478,11 @@
 "What the menu bar shows beside the icon while a phone is linked." = "फ़ोन लिंक होने पर आइकन के बगल में मेन्यू बार क्या दिखाए।";
 "What's playing" = "अभी क्या चल रहा है";
 "When DroidDock shows its own banner, also keep the notification in macOS Notification Center." = "जब DroidDock अपना बैनर दिखाए, तब सूचना को macOS सूचना केंद्र में भी रखें।";
+"When a call is answered on your phone, Music, Spotify, TV or VLC is paused and resumes afterwards. Other sound, such as a browser video, is turned down instead." = "आपके फ़ोन पर कॉल का जवाब देने पर संगीत, Spotify, TV या VLC पॉज़ हो जाता है और बाद में फिर चलने लगता है। अन्य ध्वनि, जैसे ब्राउज़र का वीडियो, की आवाज़ इसके बजाय धीमी कर दी जाती है।";
 "When clicked" = "क्लिक करने पर";
 "When you answer from the Mac, the call switches to the phone's speaker." = "Mac से कॉल उठाने पर कॉल फ़ोन के स्पीकर पर चली जाएगी।";
+"When you send a web page from your phone it opens in your browser at once. Any app on the phone can send a link this way, so addresses on your own network still ask first. Off: a banner names the site and waits 30 seconds for you to open it. Links never open while this Mac is locked." = "जब आप अपने फ़ोन से कोई वेब पेज भेजते हैं, तो वह तुरंत आपके ब्राउज़र में खुलता है। फ़ोन का कोई भी ऐप इस तरह लिंक भेज सकता है, इसलिए आपके अपने नेटवर्क के पतों के लिए पहले पूछा जाता है। बंद होने पर : एक बैनर साइट का नाम बताता है और आपके खोलने के लिए 30 सेकंड प्रतीक्षा करता है। इस Mac के लॉक रहने पर लिंक कभी नहीं खुलते।";
+"When you send a web page from your phone it opens in your browser at once. Off: a banner names the site and waits 30 seconds for you to open it. Links never open while this Mac is locked." = "जब आप अपने फ़ोन से कोई वेब पेज भेजते हैं, तो वह तुरंत आपके ब्राउज़र में खुलता है। बंद होने पर : एक बैनर साइट का नाम बताता है और आपके खोलने के लिए 30 सेकंड प्रतीक्षा करता है। इस Mac के लॉक रहने पर लिंक कभी नहीं खुलते।";
 "Where a click opens an app. Hold Option to do the other one." = "क्लिक करने पर ऐप कहाँ खुले। दूसरा विकल्प चाहिए तो Option दबाए रखें।";
 "Where clicking an app opens it" = "ऐप पर क्लिक करने पर वह कहाँ खुले";
 "Where it appears" = "कहाँ दिखे";
@@ -1435,6 +1490,7 @@
 "Which layout Android serves on a virtual display. “Phone” keeps the device's own density, which is how this behaved before the setting existed." = "वर्चुअल डिस्प्ले पर Android कौन-सा लेआउट दे। “फ़ोन” डिवाइस का अपना घनत्व बनाए रखता है, यह सेटिंग आने से पहले ऐसा ही व्यवहार था।";
 "Which layout Android serves on the virtual display. Takes effect the next time you start desktop mode or open an app on this Mac." = "वर्चुअल डिस्प्ले पर Android कौन-सा लेआउट दिखाए। अगली बार डेस्कटॉप मोड शुरू करने या इस Mac पर ऐप खोलने पर लागू होगा।";
 "Which mirror the Mirror tab's primary button launches. Wi-Fi needs no ADB; the others need scrcpy." = "मिरर टैब का मुख्य बटन कौन-सा मिरर शुरू करे। वाई-फ़ाई को ADB नहीं चाहिए; बाकी के लिए scrcpy चाहिए।";
+"While this Mac is locked or its screen is mirrored, banners show only the app's name. Screen sharing and recording cannot always be detected, so that part is best effort. The full text stays in DroidDock's Notifications list." = "जब यह Mac लॉक हो या इसकी स्क्रीन मिरर की जा रही हो, तो बैनर में केवल ऐप का नाम दिखता है। स्क्रीन शेयरिंग और रिकॉर्डिंग का हमेशा पता नहीं लगाया जा सकता, इसलिए वह हिस्सा यथासंभव प्रयास के आधार पर काम करता है। पूरा टेक्स्ट DroidDock की सूचना सूची में बना रहता है।";
 "Wi-Fi" = "Wi-Fi";
 "Wi-Fi + USB" = "Wi-Fi + USB";
 "Wi-Fi available, switch now" = "Wi-Fi उपलब्ध है, अभी स्विच करें";
@@ -1474,7 +1530,7 @@
 "Your phone is connected over Bluetooth. This comes back when Wi-Fi does." = "आपका फ़ोन ब्लूटूथ से कनेक्ट है। Wi-Fi लौटने पर यह फिर उपलब्ध होगा।";
 "Your phone is streaming in its own window. Move it, resize it, or pin it on top." = "आपका फ़ोन अपनी अलग विंडो में दिख रहा है। उसे हिलाएँ, आकार बदलें, या ऊपर पिन करें।";
 "Your phone isn't connected" = "आपका फ़ोन कनेक्ट नहीं है";
-"Your phone on the left, five tabs along the top." = "बाईं ओर आपका फ़ोन, ऊपर पाँच टैब।";
+"Your phone on the left, six tabs along the top." = "बाईं ओर आपका फ़ोन, ऊपर छह टैब।";
 "Your phone will be disconnected and must scan the new QR code to pair again." = "आपका फ़ोन डिस्कनेक्ट हो जाएगा और दोबारा पेयर करने के लिए उसे नया QR कोड स्कैन करना होगा।";
 "Your phone's camera is streaming in its own window. Flip front/back from there." = "आपके फ़ोन का कैमरा अपनी अलग विंडो में दिख रहा है। आगे/पीछे का कैमरा वहीं से बदलें।";
 "Zoom" = "ज़ूम";
@@ -1522,6 +1578,7 @@
 "{done} of {total}" = "{total} में से {done}";
 "{done} of {total} photos" = "{total} में से {done} फ़ोटो";
 "{done} received" = "{done} मिले";
+"{free} free of {total}" = "{total} में से {free} खाली";
 "{h} h {m} min" = "{h} घं {m} मि";
 "{m} min {s} s" = "{m} मि {s} से";
 "{name} (not connected)" = "{name} (कनेक्ट नहीं)";
@@ -1559,6 +1616,7 @@
 "{peer} wants to send you {n} files" = "{peer} आपको {n} फ़ाइलें भेजना चाहता है";
 "{peer} wants to send {n} file" = "{peer} {n} फ़ाइल भेजना चाहता है";
 "{peer} wants to send {n} files" = "{peer} {n} फ़ाइलें भेजना चाहता है";
+"{size} free" = "{size} खाली";
 "{size} total" = "कुल {size}";
 "{time} left" = "{time} बाकी";
 "⌘Q only closes the windows. DroidDock keeps running in the menu bar, with the phone link and Quick Share still on. Choose Quit DroidDock in its menu to stop everything." = "⌘Q केवल विंडो बंद करता है। DroidDock मेन्यू बार में चलता रहता है, फ़ोन लिंक और Quick Share चालू रहते हैं। सब कुछ रोकने के लिए उसके मेन्यू में “DroidDock छोड़ें” चुनें।";

@@ -15,33 +15,18 @@ struct ClassicSidebar: View {
     private static var untitled: [Destination] { Destination.classicGroups.filter { $0.title.isEmpty }.flatMap(\.items) }
 
     var body: some View {
-        @Bindable var m = model
-        List(selection: Binding(get: { m.selection },
-                                set: { v in if let v { withDDPointerAnimation(Motion.screen) { model.selection = v } } })) {
+        Group {
             if collapsed {
-                // Icon rail: the phone, the screens in one run, then Settings on its own so the gap matches the expanded list.
-                Section { ClassicDeviceRow(compact: true) }
-                Section { ForEach(Destination.classicGroups.flatMap(\.items)) { d in row(d) } }
-                Section { row(.settings) }
-            } else {
-                Section { ClassicDeviceRow() }
-                Section { ForEach(Self.untitled) { d in row(d) } }
-                ForEach(Self.titledGroups, id: \.title) { group in
-                    Section(isExpanded: expanded(group.title)) {
-                        ForEach(group.items) { d in row(d) }
-                    } header: {
-                        header(group.title, items: group.items)
-                    }
+                SidebarRail(groups: Destination.classicGroups.map(\.items), topHeight: ClassicDeviceRow.railHeight) {
+                    ClassicDeviceRow(compact: true)
                 }
-                Section { row(.settings) }
+            } else {
+                list
             }
         }
-        .listStyle(.sidebar)
-        // The rail can't hold the system toggle (it spills into the toolbar's `»` menu), so it is removed and the detail's
-        // toolbar carries its own (RailToggleItem). That item also keeps the unified toolbar, so the rail starts below
-        // the title bar instead of under the traffic lights.
-        .toolbar(removing: collapsed ? .sidebarToggle : nil)
-        .environment(\.sidebarRowSize, collapsed ? .small : .medium)
+        // Ours instead (`SidebarToggleItem`), here while the list is open and in the detail's toolbar beside the rail.
+        .toolbar(removing: .sidebarToggle)
+        .toolbar { SidebarToggleItem(layout: .classic, host: .sidebar) }
         // ⌘-shortcuts, the Go menu and the command bar can land on a screen inside a folded section: unfold it so the
         // selection is never hidden. Unanimated for keys (withDDPointerAnimation checks the event). `initial`: a selection
         // already inside a folded section when the sidebar appears (launch, layout switch) unfolds too.
@@ -54,20 +39,39 @@ struct ClassicSidebar: View {
                                         max: collapsed ? LayoutMetrics.railWidth : LayoutMetrics.listMax)
     }
 
+    private var list: some View {
+        @Bindable var m = model
+        return List(selection: Binding(get: { m.selection },
+                                       set: { v in if let v { withDDPointerAnimation(Motion.screen) { model.selection = v } } })) {
+            Section { ClassicDeviceRow() }
+            Section { ForEach(Self.untitled) { d in row(d) } }
+            ForEach(Self.titledGroups, id: \.title) { group in
+                Section(isExpanded: expanded(group.title)) {
+                    ForEach(group.items) { d in row(d) }
+                } header: {
+                    header(group.title, items: group.items)
+                }
+            }
+            Section { row(.settings) }
+        }
+        .listStyle(.sidebar)
+        .environment(\.sidebarRowSize, .medium)
+    }
+
     // MARK: Rows
 
     @ViewBuilder private func row(_ d: Destination) -> some View {
-        if collapsed {
-            RailIcon(destination: d, badge: badge(d)).tag(d)
-        } else if d == .transfers {
-            // Finder-style: a live progress ring trails the row while something is moving, instead of a bare count.
+        switch d {
+        case .transfers, .mirror, .camera:
+            // Finder-style: a live mark trails the row (a progress ring while something is moving, a green dot while the
+            // phone is streaming) instead of a bare count. The rail carries the same marks (`RailMark`).
             HStack(spacing: DD.Space.xs) {
                 Label(d.title, systemImage: d.symbol)
                 Spacer(minLength: 0)
-                TransferProgressRing()
+                if d == .transfers { TransferProgressRing() } else { MirrorLiveDot(size: 7, only: d) }
             }
             .tag(d).help(d.helpText)
-        } else {
+        default:
             Label(d.title, systemImage: d.symbol).badge(badge(d)).tag(d)
                 .help(d.helpText)
         }
@@ -123,6 +127,7 @@ struct ClassicDeviceRow: View {
     @State private var dropTargeted = false
     /// Icon-rail form: only the glyph and its status dot.
     var compact = false
+    static let railGlyph: CGFloat = 36, railHeight: CGFloat = 40
 
     private enum Phase: Equatable { case connected, reconnecting, offline, unpaired }
 
@@ -167,13 +172,13 @@ struct ClassicDeviceRow: View {
             if compact { railBody } else { fullBody }
         }
             .buttonStyle(PressableButtonStyle())
-            .onHover { h in withDDAnimation(Motion.hover) { hovering = h } }
+            .onHover { h in withDDHover(entering: h) { hovering = h } }
             .dropDestination(for: URL.self) { urls, _ in
                 guard model.isConnected else { model.toast(.info, tr("Link your phone to send files")); return false }
                 ShellActions.sendFiles(urls)
                 Haptics.generic()
                 return true
-            } isTargeted: { t in withDDAnimation(Motion.hover) { dropTargeted = t } }
+            } isTargeted: { t in withDDHover(entering: t) { dropTargeted = t } }
             .contextMenu {
                 Button(panelOpen ? tr("Hide phone") : tr("Show phone")) { activate() }.disabled(!panelFits)
                 if model.isConnected {
@@ -189,15 +194,18 @@ struct ClassicDeviceRow: View {
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(accessibilityText)
             .accessibilityAddTraits(panelOpen ? [.isButton, .isSelected] : .isButton)
-            .listRowInsets(compact ? EdgeInsets(top: 2, leading: 0, bottom: 2, trailing: 0) : nil)
+            .listRowInsets(compact ? EdgeInsets() : nil)
     }
 
     private var fullBody: some View {
         HStack(spacing: 10) {
             glyph(size: 30)
             VStack(alignment: .leading, spacing: 1) {
-                Text(name).font(DD.Font.body).fontWeight(.semibold).foregroundStyle(DD.fg).lineLimit(1)
-                    .contentTransition(.opacity)
+                HStack(spacing: DD.Space.xs) {
+                    Text(name).font(DD.Font.body).fontWeight(.semibold).foregroundStyle(DD.fg).lineLimit(1)
+                        .contentTransition(.opacity)
+                    PhoneLockGlyph(lock: model.lockGlyph, size: 9).foregroundStyle(DD.dim)
+                }
                 statusLine
             }
             Spacer(minLength: 0)
@@ -213,11 +221,14 @@ struct ClassicDeviceRow: View {
         .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
     }
 
+    /// The chip itself lights up under the pointer (a halo around a filled tile reads as a second tile).
     private var railBody: some View {
-        glyph(size: 28)
-            .padding(2)
-            .background(rowBackground(radius: 8))
-            .frame(maxWidth: .infinity)
+        glyph(size: Self.railGlyph)
+            .overlay {
+                RoundedRectangle(cornerRadius: DD.Radius.md, style: .continuous)
+                    .strokeBorder(dropTargeted ? Color.accentColor : .clear, lineWidth: 2)
+            }
+            .frame(maxWidth: .infinity, minHeight: Self.railHeight)
             .contentShape(Rectangle())
     }
 
@@ -245,15 +256,18 @@ struct ClassicDeviceRow: View {
     }
 
     private func glyph(size: CGFloat) -> some View {
-        Image(systemName: phase == .unpaired ? "qrcode" : "smartphone")
+        let tile = RoundedRectangle(cornerRadius: DD.Radius.md, style: .continuous)
+        return Image(systemName: phase == .unpaired ? "qrcode" : "iphone")
             .font(.system(size: size * 0.55, weight: .regular))
-            .symbolRenderingMode(.hierarchical)
-            .foregroundStyle(phase == .connected ? DD.fg : DD.dim)
+            .symbolRenderingMode(.monochrome)
+            // In the rail the glyph also says "panel open", as the expanded row's trailing mark does.
+            .foregroundStyle(compact && panelOpen ? Color.accentColor : (phase == .connected ? DD.fg : DD.dim))
             .contentTransition(.symbolEffect(.replace))
             .frame(width: size, height: size)
-            .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(DD.panel2))
+            .background(tile.fill(compact && (hovering || dropTargeted) ? DD.panel3 : DD.panel2))
+            .overlay(tile.strokeBorder(DD.containerEdge, lineWidth: DD.Size.hairline))
             .overlay(alignment: .bottomTrailing) {
-                Circle().fill(dotColor).frame(width: 8, height: 8)
+                Circle().fill(dotColor).frame(width: 9, height: 9)
                     .overlay(Circle().strokeBorder(Color(nsColor: .windowBackgroundColor), lineWidth: 1.5))
                     .offset(x: 2, y: 2)
                     .accessibilityHidden(true)
@@ -271,6 +285,7 @@ struct ClassicDeviceRow: View {
         if phase == .connected, let b = model.batteryPercent {
             s += ", " + tr("Battery {n} percent", ["n": b]) + (model.isCharging ? ", " + tr("charging") : "")
         }
+        if let lock = model.lockGlyph { s += ", " + lock.title }
         return s
     }
 
@@ -288,15 +303,17 @@ struct ClassicDetail: View {
     @State private var chrome = ShellChrome.shared
 
     private var phonePanel: Binding<Bool> {
-        Binding(get: { !chrome.effectivePhoneHidden(.classic) }, set: { chrome.setPhoneHidden(.classic, !$0) })
+        // Only the inspector itself writes here (its buttons call ShellChrome directly), mostly to echo what it was told.
+        Binding(get: { !chrome.effectivePhoneHidden(.classic) },
+                set: { chrome.phoneWroteBack(.classic, hidden: !$0) })
     }
 
     var body: some View {
         ScreenView(destination: model.selection)
+            .trailingToolbarItem { PhonePanelToggle(layout: .classic) }
             .inlineTitle(model.selection.title, subtitle: model.shellSubtitle)
             .toolbar {
-                RailToggleItem(layout: .classic, collapsed: chrome.isCollapsed(.classic))
-                PhonePanelToggleItem(layout: .classic)
+                SidebarToggleItem(layout: .classic, host: .detail)
             }
             .inspector(isPresented: phonePanel) {
                 CardColumn(inInspector: true) { PhoneCard() }

@@ -75,6 +75,9 @@ object ConnectionManager {
         // this one only decides whether the Calls tab describes the feature at
         // all. See CallControl.kt.
         if (CallControl.available(appCtx)) add("callctl")
+        // "lockstate": this build reports the phone's lock / screen state (`lock-state`).
+        // It is only ever sent to a Mac that answers with the same cap. See LockState.kt.
+        add(LockState.CAP)
         // "health" says this build can answer the Mac's permission-health
         // request. Unconditional: unlike the two above it describes a message
         // this build understands rather than a grant it holds — the whole point
@@ -112,6 +115,13 @@ object ConnectionManager {
         // Both name messages this build understands; the Mac sends the new fields only when it sees the cap.
         add("smspage")
         add("smssearch")
+        // "openurl": understands `open-url {url,title?}` from the Mac and sends the same shape from the
+        // "Open on Mac" share target. Names a message, not a grant. See OpenUrl.kt.
+        add(OpenUrl.CAP)
+        // "calllog": answers `call-log` with pages of the call history. Unconditional, like "health":
+        // caps go out only at the handshake, and a grant made later has to work without a reconnect.
+        // Until it is granted each request is answered `error:"permission"`, which the Mac explains.
+        add(CallLogRepo.CAP)
         add(LinkCrypto.CAP)
         add(LinkCrypto.CAP_FRAMES)
         // "ble": this build speaks BLE-DESIGN (link-mode / link-prefer / mid). Advertised whenever the
@@ -260,6 +270,7 @@ object ConnectionManager {
         // the one place a pre-address-book pairing is guaranteed to be seen.
         Prefs.migrateLegacyPairing(ctx)
         knownDevices.value = Prefs.knownDevices(ctx)
+        Automation.syncComponentOnce(ctx)
         manuallyDisconnected.value = pausedUntil.value == Long.MAX_VALUE
         connectionMode.value = Prefs.connectionMode(ctx)
         bleAutoReturn.value = Prefs.bleAutoReturn(ctx)
@@ -282,6 +293,7 @@ object ConnectionManager {
         // on the network instead of polling it — see [NetworkWatch].
         NetworkWatch.start(appCtx)
         UsbWatch.start(appCtx)
+        LockState.start(appCtx)
         // check-then-launch must be atomic: this is called from many threads and entry points.
         synchronized(loopLock) {
             if (!netWatching) {
@@ -350,6 +362,10 @@ object ConnectionManager {
         macInfo.value = null // belongs to the Mac we're leaving
         macCaps.value = emptyList()
         frameKey = null
+        // Nothing in flight to the Mac we are leaving may be resent to the one we are joining.
+        // (What the old link still drains on its way down is held under the old Mac's token,
+        // which the new link does not match.)
+        replayHold.clear()
         BleStack.onPairingChanged()
         Prefs.setPausedUntil(appCtx, 0L)
         pausedUntil.value = 0L
@@ -441,6 +457,8 @@ object ConnectionManager {
         wsLink = null
         runCatching { bleLink?.close() }
         bleLink = null
+        replayHold.clear()
+        linkedToken = null
         refreshState()
         macName.value = null
         macInfo.value = null
@@ -611,12 +629,14 @@ object ConnectionManager {
             if (tlsUpgradeNow.getAndSet(false)) { backoff = 2_000L; continue }
             backoff = if (linked) 2_000L else nextBackoff(backoff)
             // Grows to 5 min while the Mac stays unreachable (a sleeping Mac must not cost battery all night);
-            // any network change, foreground ([wake]) or other wake trigger resets it to 2 s below.
+            // a network change or the app coming to the foreground ([wake]) resets it to 2 s below.
+            // An unlock only brings the next round forward ([NetworkWatch.nudge]): resetting the ladder
+            // on every unlock would run a burst of discovery rounds each time, all day, away from the Mac.
             // Interruptible: Wi-Fi coming back is exactly the moment the Mac
             // becomes reachable again, and waiting out the rest of a 15s
             // backoff to discover that is the difference between a reconnect
             // that feels instant and one that feels broken.
-            if (NetworkWatch.sleepOrWake(backoff)) backoff = 2_000L
+            if (NetworkWatch.sleep(backoff) == NetworkWatch.Wake.CHANGE) backoff = 2_000L
         }
     }
 
@@ -914,6 +934,8 @@ object ConnectionManager {
                 lastEvent.value = if (ok) "reply → app" else "reply failed"
             }
             "dismiss" -> NotifStore.dismiss(msg.optString("key"))
+            // Continue browsing, Mac to phone: open the link here, or offer it as a notification.
+            "open-url" -> OpenUrl.openFromMac(appCtx, msg)
             // AirSync v4 parity: tap a notification's action button on
             // the Mac and fire the original PendingIntent here.
             "notif-action" -> {
@@ -1061,7 +1083,8 @@ object ConnectionManager {
             }
         }
         val ok = link.sendJson(o)
-        if (ok && o.has("mid")) replay.record(link.id, o)
+        // A sensitive clip is never recorded: nothing may be able to send it a second time.
+        if (ok && MessageIds.replayable(o)) replay.record(link.id, o)
         return ok
     }
 
@@ -1222,8 +1245,9 @@ object ConnectionManager {
     @Volatile private var lastDecision: FallbackController.Decision? = null
     private var fbJob: Job? = null
     private val replay = MessageIds.ReplayRing()
-    private val pendingReplay = ArrayList<JSONObject>()
-    @Volatile private var pendingReplayUntil = 0L
+    private val replayHold = MessageIds.ReplayHold()
+    /** Pairing token of the Mac the live (or last) link belongs to: who a held replay is for. */
+    @Volatile private var linkedToken: String? = null
 
     /** The `hello` for either link (Wi-Fi: plaintext/enc WS; Bluetooth: inside the sealed session). */
     internal fun buildHello(pairing: Pairing): JSONObject = JSONObject()
@@ -1244,11 +1268,20 @@ object ConnectionManager {
 
     /** The honest reason a send failed, for toasts. [text]: the clipboard text that failed, if any. */
     fun notSentText(wifiOnly: Boolean, text: String? = null): String = when {
+        !wifiOnly && clipRefusedJustNow() -> t(ClipGuard.REFUSED_TEXT)
         bleOnly() && wifiOnly -> t("Needs Wi-Fi \u2014 connected over Bluetooth only")
         bleOnly() && text != null && text.toByteArray().size > TransportClassifier.MAX_BLE_CLIPBOARD ->
             t("Too large for Bluetooth")
         bleOnly() -> t("Couldn't send over Bluetooth")
         else -> t("Not connected to Mac")
+    }
+
+    /** True once, for the "not sent" message that follows a refused sensitive copy. */
+    private fun clipRefusedJustNow(): Boolean {
+        val at = clipRefusedAt
+        if (at == 0L) return false
+        clipRefusedAt = 0L
+        return System.currentTimeMillis() - at in 0..3_000
     }
 
     @Volatile private var clipTooLargeToastAt = 0L
@@ -1273,7 +1306,13 @@ object ConnectionManager {
 
     private fun refreshState() {
         val any = wsLink != null || bleLink != null
-        if (connected.value != any) connected.value = any
+        if (connected.value != any) {
+            connected.value = any
+            // Battery, signal, network and ringer are watched only while there is a Mac to tell.
+            if (::appCtx.isInitialized) {
+                if (any) DeviceInfo.onLinkUp(appCtx) else DeviceInfo.onLinkDown(appCtx)
+            }
+        }
         val t = when (currentPrimary()?.kind) {
             LinkKind.WIFI -> Transport.WIFI
             LinkKind.BLE -> Transport.BLE
@@ -1349,6 +1388,7 @@ object ConnectionManager {
         LinkSecurity.clearProblems()
         ws = socket
         wsLink = link
+        linkedToken = pairing.token
         wifiUpSince = now
         lastInbound = now
         probeOk = false
@@ -1378,6 +1418,7 @@ object ConnectionManager {
             DeviceInfo.push(appCtx)
         }
         flushPendingClip() // deliver any copy made while we were offline
+        LockState.push(appCtx, force = true)
         if (macCaps.value.contains("ble")) sendLinkMode()
         onLinkUp(link)
         reevaluateLinks()
@@ -1394,6 +1435,7 @@ object ConnectionManager {
     private fun onBleWelcome(link: Link, msg: JSONObject) {
         val fresh = wsLink == null
         bleLink = link as BleLink
+        if (fresh) linkedToken = Prefs.load(appCtx)?.token
         lastInbound = System.currentTimeMillis()
         if (fresh) {
             macName.value = msg.optString("name", Prefs.load(appCtx)?.macName ?: "Mac")
@@ -1407,6 +1449,7 @@ object ConnectionManager {
             NotifListener.pushActive(20)
             DeviceInfo.push(appCtx)
             flushPendingClip()
+            LockState.push(appCtx, force = true)
             sendLinkMode()
         }
         onLinkUp(link)
@@ -1437,17 +1480,13 @@ object ConnectionManager {
         if (lost.isEmpty()) return
         val other = currentPrimary()
         if (other != null) lost.forEach { sendOn(other, it) }
-        else synchronized(pendingReplay) {
-            pendingReplay.addAll(lost)
-            pendingReplayUntil = System.currentTimeMillis() + 120_000
-        }
+        // Held for the Mac this link belonged to, and for nobody else.
+        else replayHold.put(lost, linkedToken)
     }
 
     private fun onLinkUp(l: Link) {
-        val todo = synchronized(pendingReplay) {
-            val fresh = System.currentTimeMillis() < pendingReplayUntil
-            (if (fresh) pendingReplay.toList() else emptyList()).also { pendingReplay.clear() }
-        }
+        // Only what was held for this same Mac; a link to another Mac empties the hold unsent.
+        val todo = replayHold.take(linkedToken)
         // Original mids and fields, so the Mac drops anything it already showed.
         todo.forEach { sendOn(l, it) }
     }
@@ -1513,14 +1552,35 @@ object ConnectionManager {
     fun sendFileToMac(uri: android.net.Uri, ctx: Context, onResult: (Boolean, String?) -> Unit) =
         TransferManager.pushToMac(uri, ctx, onResult)
 
+    /** How long a request to the Mac may go unanswered before the caller gets an error. */
+    private const val MAC_REPLY_TIMEOUT_MS = 30_000L
+
+    /**
+     * Send [msg] (a `reqId` is added) over Wi-Fi and wait for the Mac's reply to it.
+     *
+     * The four callers below used to insert into [pendingMacFs], send, and await with no
+     * limit: the result of `send` was ignored, a socket that closed between the `ws` read and
+     * the insert had already run [cleanup] (so nothing would ever complete the entry), and a
+     * caller that was cancelled left its entry in the map. Any of those left a screen on its
+     * spinner for good. Now the request fails at once when it cannot be sent, fails after
+     * [MAC_REPLY_TIMEOUT_MS] when the Mac stays silent, and always removes its entry.
+     */
+    private suspend fun macRequest(msg: JSONObject, reqId: String = nextMacFsReqId()): JSONObject {
+        val socket = ws ?: throw IllegalStateException("Not connected to Mac")
+        val reply = try {
+            awaitReply(pendingMacFs, reqId, MAC_REPLY_TIMEOUT_MS) {
+                // `ws !== socket`: the link dropped (and was cleaned up) after the read above.
+                ws === socket && socket.send(wire(msg.put("reqId", reqId)))
+            }
+        } catch (e: NotSentException) {
+            throw IllegalStateException("Not connected to Mac")
+        }
+        return reply ?: throw Exception("The Mac did not answer in time")
+    }
+
     /** Phase 19 — list a Mac folder (phone-initiated; awaits mac-fs-list-result/-error). */
     suspend fun macFsList(path: String): JSONArray {
-        val socket = ws ?: throw IllegalStateException("Not connected to Mac")
-        val reqId = nextMacFsReqId()
-        val deferred = CompletableDeferred<JSONObject>()
-        pendingMacFs[reqId] = deferred
-        socket.send(wire(JSONObject().put("type", "mac-fs-list").put("reqId", reqId).put("path", path)))
-        val reply = deferred.await()
+        val reply = macRequest(JSONObject().put("type", "mac-fs-list").put("path", path))
         if (reply.optString("type").endsWith("-error")) {
             throw Exception(reply.optString("error").ifEmpty { "Could not list folder" })
         }
@@ -1531,12 +1591,7 @@ object ConnectionManager {
      *  "Let the phone control this Mac" switched on — otherwise it replies with
      *  an `error` explaining that, which surfaces as the exception below. */
     suspend fun macAppsList(): JSONArray {
-        val socket = ws ?: throw IllegalStateException("Not connected to Mac")
-        val reqId = nextMacFsReqId()
-        val deferred = CompletableDeferred<JSONObject>()
-        pendingMacFs[reqId] = deferred
-        socket.send(wire(JSONObject().put("type", "mac-apps-list").put("reqId", reqId)))
-        val reply = deferred.await()
+        val reply = macRequest(JSONObject().put("type", "mac-apps-list"))
         reply.optString("error").takeIf { it.isNotEmpty() }?.let { throw Exception(it) }
         return reply.optJSONArray("apps") ?: JSONArray()
     }
@@ -1544,12 +1599,7 @@ object ConnectionManager {
     /** Open one Mac app by bundle id. The Mac refuses anything not in its own
      *  scan, so a stale list can fail — hence the error path. */
     suspend fun macAppLaunch(pkg: String) {
-        val socket = ws ?: throw IllegalStateException("Not connected to Mac")
-        val reqId = nextMacFsReqId()
-        val deferred = CompletableDeferred<JSONObject>()
-        pendingMacFs[reqId] = deferred
-        socket.send(wire(JSONObject().put("type", "mac-app-launch").put("reqId", reqId).put("pkg", pkg)))
-        val reply = deferred.await()
+        val reply = macRequest(JSONObject().put("type", "mac-app-launch").put("pkg", pkg))
         reply.optString("error").takeIf { it.isNotEmpty() }?.let { throw Exception(it) }
     }
 
@@ -1560,12 +1610,14 @@ object ConnectionManager {
         path: String,
         onProgress: (bytesReceived: Long, totalBytes: Long) -> Unit
     ): Result<File> {
-        val socket = ws ?: return Result.failure(IllegalStateException("Not connected to Mac"))
         val reqId = nextMacFsReqId()
-        val deferred = CompletableDeferred<JSONObject>()
-        pendingMacFs[reqId] = deferred
-        socket.send(wire(JSONObject().put("type", "mac-fs-pull").put("reqId", reqId).put("path", path)))
-        val begin = deferred.await()
+        val begin = try {
+            macRequest(JSONObject().put("type", "mac-fs-pull").put("path", path), reqId)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            return Result.failure(e)
+        }
         if (begin.optString("type").endsWith("-error")) {
             return Result.failure(Exception(begin.optString("error").ifEmpty { "Pull failed" }))
         }
@@ -1626,16 +1678,42 @@ object ConnectionManager {
         return ok
     }
 
-    fun sendClipboardText(text: String): Boolean {
+    /** When a sensitive copy was last refused because the Mac cannot conceal it (0 = not). */
+    @Volatile private var clipRefusedAt = 0L
+
+    /**
+     * Send text to the Mac's clipboard.
+     *
+     * [sensitive] marks a copy the user is sending on purpose although its source flagged it
+     * (a password manager). It is also looked for here, for every caller, by asking the clipboard
+     * whether it holds this very text with the sensitive flag. That check can only answer while
+     * DroidDock has focus (Android hides the clipboard from background apps), which is the case
+     * for the tile, the Clipboard tab and the share targets; with no focus the flag cannot be
+     * seen and the text is treated as ordinary.
+     *
+     * What happens to a copy known to be sensitive is decided by [ClipGuard.plan]: it goes out
+     * once, flagged so the Mac conceals it from clipboard managers; it is never queued for a
+     * later reconnect, never kept in the history, never recorded for a resend; and it is not sent
+     * at all to a Mac that would not conceal it (the caller's "not sent" message says why).
+     */
+    fun sendClipboardText(text: String, sensitive: Boolean = false): Boolean {
         if (text.isEmpty()) return false
         if (text == lastFromMac) return true // avoid echo loops
-        if (currentPrimary() == null) {
-            pendingClip = text // queue it; flushPendingClip() delivers on reconnect
+        val plan = ClipGuard.plan(
+            sensitive = sensitive || runCatching { ClipGuard.currentClipIsSensitive(appCtx, text) }.getOrDefault(false),
+            linked = currentPrimary() != null,
+            macConceals = macCaps.value.contains(ClipGuard.CAP),
+        )
+        if (plan.refused) clipRefusedAt = System.currentTimeMillis()
+        if (!plan.send) {
+            if (plan.queue) pendingClip = text // flushPendingClip() delivers on reconnect
             return false
         }
-        val ok = send(JSONObject().put("type", "clipboard").put("text", text))
-        if (ok) recordClip(text, fromMac = false)
-        pendingClip = if (ok) null else text
+        val msg = JSONObject().put("type", "clipboard").put("text", text)
+        if (plan.flag) msg.put("sensitive", true)
+        val ok = send(msg)
+        if (ok && plan.history) recordClip(text, fromMac = false)
+        if (plan.queue) pendingClip = if (ok) null else text
         return ok
     }
 

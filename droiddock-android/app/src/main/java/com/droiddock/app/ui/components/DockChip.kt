@@ -194,13 +194,13 @@ fun DockSegmented(
             sig == com.droiddock.app.ui.theme.DockSignature.INSTRUMENT -> androidx.compose.animation.core.tween(140, easing = steps)
             sig == com.droiddock.app.ui.theme.DockSignature.BLOCKS -> motion.pop()
             sig == com.droiddock.app.ui.theme.DockSignature.SHELF -> motion.smooth()
+            sig == com.droiddock.app.ui.theme.DockSignature.DEPTH -> motion.dropletLead()
             else -> motion.chrome()
         }
         val pos = animateFloatAsState(index.toFloat(), spec, label = "seg")
         val trail = animateFloatAsState(
             index.toFloat(),
-            if (motion.enabled && sig == com.droiddock.app.ui.theme.DockSignature.DEPTH) androidx.compose.animation.core.spring(0.8f, motion.spatialStiffness * 0.8f)
-            else spec,
+            if (sig == com.droiddock.app.ui.theme.DockSignature.DEPTH) motion.dropletTrail() else spec,
             label = "seg-trail",
         )
         Box(

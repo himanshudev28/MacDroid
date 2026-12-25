@@ -150,9 +150,25 @@ pub async fn run(app: AppHandle, port: u16) {
             }
         }
 
-        tokio::time::sleep(REFRESH).await;
+        // The Quick Share advert carries explicit addresses too; keep it in step.
+        crate::quickshare::server::refresh_advert(&app);
+
+        // The poll is the backstop. When the host reports a network change or a
+        // wake from sleep (`net_changed`), re-check right away: tokio's clock
+        // does not advance while the Mac sleeps, so after a wake the rest of a
+        // 30 s sleep would still have to run out with a stale advert on the air.
+        tokio::select! {
+            _ = tokio::time::sleep(REFRESH) => {}
+            _ = crate::pacing::net_changed() => {
+                // Interfaces settle a moment after the path changes.
+                tokio::time::sleep(NET_SETTLE).await;
+            }
+        }
     }
 }
+
+/// Wait after a reported network change before reading the interface list.
+const NET_SETTLE: Duration = Duration::from_millis(700);
 
 /// The name the phone shows for this Mac — the same one `get_pairing_info`
 /// reports, so the two never disagree.

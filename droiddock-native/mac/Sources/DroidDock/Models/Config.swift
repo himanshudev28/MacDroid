@@ -18,6 +18,8 @@ struct DroidConfig: Codable, Sendable, Equatable {
     var macFsEnabled = false
     var webdavWritable = false
     var quickShareEnabled = false
+    /// Skip the prompt for a Quick Share transfer that comes from the paired phone's own address.
+    var quickShareAutoAccept = false
     var macFsRoots: [String] = []
     var encryptLink = false
     var remoteControl = false
@@ -60,13 +62,16 @@ struct DroidConfig: Codable, Sendable, Equatable {
     private enum CodingKeys: String, CodingKey {
         case token, port, notifications, nativeNotifs, clipboardSync, deviceName, deviceGuid, tcpAddr
         case autoReconnect, pausedUntil, photoSyncEnabled, photoSyncDest, macFsEnabled, webdavWritable
-        case quickShareEnabled, macFsRoots, encryptLink, remoteControl, macInfoSync, macMediaSync
+        case quickShareEnabled, quickShareAutoAccept, macFsRoots, encryptLink, remoteControl, macInfoSync, macMediaSync
         case macMediaBrowser, mutedApps, menubarText, menubarBatteryStyle, menubarMaxLen, menubarAlbumArt
         case lowBatteryAlert, lowBatteryPct, desktopDisplaySize, desktopUiMode, desktopFlex
         case appWindowChrome, appWindowKeepAlive, vdKeepAwake, mirrorCodec, mirrorAudio, scrcpyUhid, scrcpyStayAwake
         case scrcpyTurnScreenOff, scrcpyAlwaysOnTop, pinnedApps, openAppsOnMac, defaultMirrorMode
         case mirrorBitrateMbps, mirrorFps, mirrorMaxSize, widgetEnabled, autoCheckUpdates, lastUpdateCheck
     }
+
+    /// Keys whose spelling in the core's JSON differs from the property name.
+    private enum CoreSpelling: String, CodingKey { case quickshareEnabled }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -77,7 +82,12 @@ struct DroidConfig: Codable, Sendable, Equatable {
         autoReconnect = c.get(.autoReconnect, autoReconnect); pausedUntil = c.opt(.pausedUntil)
         photoSyncEnabled = c.get(.photoSyncEnabled, photoSyncEnabled); photoSyncDest = c.opt(.photoSyncDest)
         macFsEnabled = c.get(.macFsEnabled, macFsEnabled); webdavWritable = c.get(.webdavWritable, webdavWritable)
-        quickShareEnabled = c.get(.quickShareEnabled, quickShareEnabled); macFsRoots = c.get(.macFsRoots, macFsRoots)
+        // The core stores this switch as `quickshareEnabled` (lower-case s); the settings key and the
+        // optimistic patch use `quickShareEnabled`. Reading only the latter left the switch off for good.
+        let coreKeys = try? decoder.container(keyedBy: CoreSpelling.self)
+        quickShareEnabled = c.get(.quickShareEnabled, coreKeys?.get(.quickshareEnabled, quickShareEnabled) ?? quickShareEnabled)
+        quickShareAutoAccept = c.get(.quickShareAutoAccept, quickShareAutoAccept)
+        macFsRoots = c.get(.macFsRoots, macFsRoots)
         encryptLink = c.get(.encryptLink, encryptLink); remoteControl = c.get(.remoteControl, remoteControl)
         macInfoSync = c.get(.macInfoSync, macInfoSync); macMediaSync = c.get(.macMediaSync, macMediaSync)
         macMediaBrowser = c.get(.macMediaBrowser, macMediaBrowser); mutedApps = c.get(.mutedApps, mutedApps)
@@ -146,6 +156,8 @@ extension DroidConfig {
     }
     /// Connect over the USB cable when the phone is plugged in (core default: on).
     var usbLink: Bool { raw["usbLink"]?.boolValue ?? true }
+    /// Pause the Mac's player (or turn the volume down) while the phone is on a call (core default: on).
+    var pauseMediaOnCall: Bool { raw["pauseMediaOnCall"]?.boolValue ?? true }
     var syncNotifDismissals: Bool { raw["syncNotifDismissals"]?.boolValue ?? true }
     /// BLE fallback: `"network"` (default) | `"fallback"`.
     var connectionMode: String { raw["connectionMode"]?.stringValue == "fallback" ? "fallback" : "network" }

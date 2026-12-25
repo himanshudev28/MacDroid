@@ -70,11 +70,13 @@ struct CameraScreen: View {
             } header: { Text(tr("Connection")) } footer: {
                 Text(link == .wifi ? tr("Streams the phone's camera over Wi-Fi. Pick a lens, flip to the front camera, and take photos or videos once it's running.")
                                    : tr("Full-quality camera preview over USB or wireless ADB, in this app. Pick a lens and take photos or record video; photos are grabbed from the preview."))
+                    .ddFormFooter()
             }
             Section {
                 Toggle(tr("Follow phone orientation"), isOn: $followOrientation)
             } footer: {
                 Text(tr("The camera window turns to portrait or landscape as you hold the phone. You can also rotate it by hand with R."))
+                    .ddFormFooter()
             }
             MirrorQualitySection(showAdvanced: $showAdvanced, audio: false, adbOptions: false)
             if !adbOK, let r = adbReason {

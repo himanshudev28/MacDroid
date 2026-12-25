@@ -85,7 +85,7 @@ internal val extra_zh_Hant: Map<String, String> = mapOf(
     "Find DroidDock and turn it on" to "找到 DroidDock 並將其開啟",
     "Finish setting up Bluetooth fallback" to "完成藍牙備用連線的設定",
     "Five tabs, as before" to "與之前相同的 5 個分頁",
-    "Floating glass over a slowly drifting aurora." to "懸浮的玻璃，下方是緩緩流動的極光。",
+    "Clear floating glass that bends what's behind it." to "清透的懸浮玻璃，會折射後方的內容。",
     "Follows your wallpaper (Material You)" to "跟隨桌布（Material You）",
     "Four tabs. Clipboard opens from Home" to "4 個分頁。剪貼簿從主畫面開啟",
     "From Mac" to "來自 Mac",

@@ -24,6 +24,38 @@ private struct HairlineBorder<S: InsettableShape>: ViewModifier {
     }
 }
 
+// MARK: - Form footer
+
+extension View {
+    /// A grouped `Form` section footer set like System Settings': leading, under the section's first column. SwiftUI's
+    /// macOS default pushes footers to the trailing edge, which leaves a wrapped footer ragged on the left and detached
+    /// from the rows it explains.
+    func ddFormFooter() -> some View {
+        multilineTextAlignment(.leading)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+// MARK: - Row separator
+
+/// The hairline between two rows of a hand-built group (a `Card` of `ListRow`s): one device pixel of
+/// `separatorColor`, inset to the row's text like a native inset `List`. Not `Divider().overlay(DD.line)`: that paints a
+/// full point (two pixels on Retina), twice the weight of every system separator beside it.
+struct RowSeparator: View {
+    /// Leading inset: where the row's text starts (past its icon).
+    var leading: CGFloat = 0
+    var trailing: CGFloat = 0
+    @Environment(\.displayScale) private var scale
+    @Environment(\.colorSchemeContrast) private var contrast
+    var body: some View {
+        Rectangle().fill(contrast == .increased ? DD.lineStrong : DD.line)
+            .frame(height: 1 / max(scale, 1))
+            .padding(.leading, leading).padding(.trailing, trailing)
+            .accessibilityHidden(true)
+    }
+}
+
 // MARK: - Materials
 //
 // ┌───────────────────────────────────────────────────────────────────────────────────────┐
@@ -422,7 +454,7 @@ private struct IconButtonBody<Label: View>: View {
             .contentShape(shape)
             .opacity(enabled ? 1 : 0.35)
             .onHover { hovering = $0 && enabled }
-            .animation(Motion.hover, value: hovering)
+            .ddHover(hovering)
     }
 }
 

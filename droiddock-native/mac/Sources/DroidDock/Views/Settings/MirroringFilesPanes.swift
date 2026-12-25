@@ -264,8 +264,12 @@ struct FilesSettingsPane: View {
             }
 
             DDSection(tr("Quick Share"),
-                      footer: tr("Makes this Mac appear in the Quick Share sheet of nearby Android, ChromeOS and Windows devices. Every transfer must be accepted here and the code must match. While on, the Mac is visible to everyone nearby.")) {
+                      footer: tr("Makes this Mac appear in the Quick Share sheet of nearby Android, ChromeOS and Windows devices. Every transfer must be accepted here and the code must match, unless it comes from your phone and automatic accept is on. While on, the Mac is visible to everyone nearby.")) {
                 DescribedToggle(tr("Receive files from nearby devices"), isOn: model.cfg(\.quickShareEnabled, "quickShareEnabled"))
+                DescribedToggle(tr("Accept from my phone automatically"),
+                                detail: tr("Trusts your phone's network address: anything that arrives from that address is saved without asking. Works only on the Wi-Fi network where you turn this on, and only while the phone is linked with encryption."),
+                                isOn: model.cfg(\.quickShareAutoAccept, "quickShareAutoAccept"))
+                    .disabled(model.config?.quickShareEnabled != true)
             }
         }
         .task { webdav = try? await Core.shared.webdavStatus() }

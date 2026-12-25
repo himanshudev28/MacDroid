@@ -24,7 +24,7 @@ enum PhoneTabsShell {
             case .inbox: "tray"
             case .files: "folder"
             case .apps: "square.grid.2x2"
-            case .clipboard: "doc.on.clipboard"
+            case .clipboard: "clipboard"
             case .screen: "rectangle.on.rectangle"
             }
         }
@@ -50,6 +50,8 @@ struct PhoneTabsSidebar: View {
         CardColumn { PhoneCard() }
             .safeAreaInset(edge: .bottom, spacing: 0) { PhoneTabsExtrasBar() }
             .environment(\.layoutDirection, L10n.shared.isRTL ? .rightToLeft : .leftToRight)
+            .toolbar(removing: .sidebarToggle)
+            .toolbar { SidebarToggleItem(layout: .phoneTabs, host: .sidebar) }
             .navigationSplitViewColumnWidth(min: LayoutMetrics.phoneMin, ideal: LayoutMetrics.phoneIdeal, max: LayoutMetrics.phoneMax)
     }
 }
@@ -105,7 +107,7 @@ private struct PhoneTabsExtrasBar: View {
             }
         }
         .onHover { h in
-            withDDAnimation(Motion.hover) {
+            withDDHover(entering: h) {
                 if h { hovered = d } else if hovered == d { hovered = nil }
             }
         }
@@ -158,6 +160,8 @@ struct PhoneTabsDetail: View {
 
     var body: some View {
         content
+            // Only while the phone (and with it the pill) is hidden; otherwise the pill already holds these.
+            .trailingToolbarItem(shown: chrome.effectivePhoneHidden(.phoneTabs)) { ShellMoreMenu(destinations: PhoneTabsShell.extras) }
             .environment(\.layoutDirection, textDirection)
             .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { w in
                 let limit = 900 + accessoryReserve   // six labelled tabs
@@ -167,10 +171,7 @@ struct PhoneTabsDetail: View {
             }
             .hidesWindowTitle(model.selection.title)
             .toolbar {
-                // Only while the phone (and with it the pill) is hidden; otherwise the pill already holds these.
-                if chrome.effectivePhoneHidden(.phoneTabs) {
-                    ToolbarItem(placement: .primaryAction) { ShellMoreMenu(destinations: PhoneTabsShell.extras) }
-                }
+                SidebarToggleItem(layout: .phoneTabs, host: .detail)
                 ToolbarItem(placement: .principal) {
                     // Labelled tabs need ~360 pt plus the screen's own toolbar items (search, actions); below that the system
                     // pushes everything into the `»` overflow menu, so drop to icons (titles stay in the tooltips).

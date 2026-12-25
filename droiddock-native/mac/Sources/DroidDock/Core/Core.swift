@@ -147,6 +147,8 @@ final class Core: @unchecked Sendable {
         guard rc == 0 else { throw CoreError.start(rc) }
         lock.lock(); started = true; lock.unlock()
         dlog("core started (abi \(dd_abi_version()), data dir \(dataDir.path))")
+        // Network path changes and wake-from-sleep reach the core as `net_changed`.
+        CoreNetWatch.shared.start()
     }
 
     func shutdown() {

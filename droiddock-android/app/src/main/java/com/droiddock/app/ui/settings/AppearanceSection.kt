@@ -69,7 +69,7 @@ private fun UiStyle.short() = when (this) {
 
 /** One line on what makes the style its own (shown under the picker). English keys; translated in the catalogs. */
 private fun UiStyle.pitch() = when (this) {
-    UiStyle.LIQUID_GLASS -> "Floating glass over a slowly drifting aurora."
+    UiStyle.LIQUID_GLASS -> "Clear floating glass that bends what's behind it."
     UiStyle.MATERIAL_YOU -> "Bold colour blocks that pop when you touch them."
     UiStyle.MINIMAL_MONO -> "Ink on paper: hairlines, dot-matrix numbers, crisp wipes."
     UiStyle.REACH -> "Everything stacks up from the bottom, within thumb reach."

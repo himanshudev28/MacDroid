@@ -124,12 +124,16 @@ final class MirrorSurfaceView: NSView {
 
     override var acceptsFirstResponder: Bool { true }
     override var isFlipped: Bool { true }
+    /// A drag on a controlled screen is the phone's swipe, and an ⌥-drag carries a still out: neither may move the
+    /// window (it is movable by its background). The camera picture takes no pointer input, so it still does.
+    override var mouseDownCanMoveWindow: Bool { !inputEnabled && !NSEvent.modifierFlags.contains(.option) }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
     override init(frame: NSRect) {
         super.init(frame: frame)
         wantsLayer = true
         layer?.backgroundColor = NSColor.black.cgColor
+        registerForDraggedTypes([.fileURL])
     }
     required init?(coder: NSCoder) { fatalError() }
 
@@ -201,18 +205,69 @@ final class MirrorSurfaceView: NSView {
         return (Double((p.x - r.minX) / r.width), Double((p.y - r.minY) / r.height))
     }
 
+    /// ⌥-drag in flight: the frame taken at mouse-down, being made ready to leave the window (see `MirrorStillPress`).
+    private var stillDrag: MirrorStillPress?
+
     override func mouseDown(with e: NSEvent) {
         window?.makeFirstResponder(self)
+        stillDrag = nil   // a press the drag session took over got no mouse-up here
+        // ⌥-drag drags a still of the picture out of the window. A plain drag is the phone's (a swipe), so it can't be.
+        if e.modifierFlags.contains(.option), let still = MainActor.assumeIsolated({ MirrorSession.shared.currentStill() }) {
+            stillDrag = MainActor.assumeIsolated { MirrorStillPress(view: self, event: e, still: still) }
+            return
+        }
         guard inputEnabled else { return super.mouseDown(with: e) }
         let (x, y) = frac(e); input?.pointerDown(x: x, y: y)
     }
+    override func mouseDragged(with e: NSEvent) {
+        guard let d = stillDrag else { return super.mouseDragged(with: e) }
+        // Nothing here waits for the encoder: the drag starts on the first drag event that finds the still ready.
+        MainActor.assumeIsolated { d.dragged(e); if d.began { stillDrag = nil } }
+    }
     override func mouseUp(with e: NSEvent) {
+        if let d = stillDrag { stillDrag = nil; MainActor.assumeIsolated { d.ended() }; return }
         guard inputEnabled else { return super.mouseUp(with: e) }
         let (x, y) = frac(e); input?.pointerUp(x: x, y: y)
     }
     override func rightMouseDown(with e: NSEvent) {
         guard inputEnabled else { return super.rightMouseDown(with: e) }
         input?.key("back")
+    }
+    /// The camera takes no pointer input, so its right-click is free for the commands menu (on the screen it is Back).
+    override func menu(for event: NSEvent) -> NSMenu? {
+        guard !inputEnabled else { return nil }
+        let menu = MirrorMenu.make()
+        return menu.items.isEmpty ? nil : menu
+    }
+
+    // MARK: Files dropped on the picture (sent to the phone)
+
+    private func droppedFiles(_ sender: NSDraggingInfo) -> [URL] {
+        // Not our own still on its way out: a picture of the phone is not sent back to the phone.
+        guard MirrorStillDrag.active == nil else { return [] }
+        let urls = sender.draggingPasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL]
+        return urls ?? []
+    }
+    private func setDropTargeted(_ on: Bool) {
+        MainActor.assumeIsolated { if MirrorSession.shared.dropTargeted != on { MirrorSession.shared.dropTargeted = on } }
+    }
+    override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
+        let ok = !droppedFiles(sender).isEmpty
+        setDropTargeted(ok)
+        return ok ? .copy : []
+    }
+    override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
+        MainActor.assumeIsolated { MirrorSession.shared.dropTargeted } ? .copy : []
+    }
+    override func draggingExited(_ sender: NSDraggingInfo?) { setDropTargeted(false) }
+    override func draggingEnded(_ sender: NSDraggingInfo) { setDropTargeted(false) }
+    override func prepareForDragOperation(_ sender: NSDraggingInfo) -> Bool { true }
+    override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        let urls = droppedFiles(sender)
+        setDropTargeted(false)
+        guard !urls.isEmpty else { return false }
+        MainActor.assumeIsolated { MirrorSession.shared.filesDropped(urls) }
+        return true
     }
     override func magnify(with e: NSEvent) {
         if MainActor.assumeIsolated({ MirrorSession.shared.zoomBy(factor: 1 + e.magnification) }) { return }
@@ -226,9 +281,30 @@ final class MirrorSurfaceView: NSView {
     override func keyDown(with e: NSEvent) {
         if e.modifierFlags.intersection([.command, .control, .option]).isEmpty,
            MainActor.assumeIsolated({ Self.cameraKey(e) }) { return }
+        // Esc is the phone's Back while the screen is controlled (it must not fall through to the panel as Cancel).
+        if inputEnabled, e.keyCode == 53, e.modifierFlags.intersection([.command, .control, .option, .shift]).isEmpty {
+            if !e.isARepeat { input?.key("back") }
+            return
+        }
         if inputEnabled, input?.keyDown(e) == true { return }
         super.keyDown(with: e)
     }
+
+    /// The mirror's shortcuts inside the main window (the pop-out's panel handles its own, see `MirrorPanel`): only the
+    /// commands that act on the phone or the picture, and only while the picture has keyboard focus.
+    override func performKeyEquivalent(with e: NSEvent) -> Bool {
+        if let w = window, !(w is MirrorPanel), w.isKeyWindow, w.firstResponder === self,
+           let c = MirrorCommand.match(e), Self.embeddedCommands.contains(c) {
+            let held = e.isARepeat
+            let acted = MainActor.assumeIsolated { () -> Bool in
+                let s = MirrorSession.shared
+                return held ? s.isAvailable(c) : s.run(c)
+            }
+            if acted { return true }
+        }
+        return super.performKeyEquivalent(with: e)
+    }
+    private static let embeddedCommands: Set<MirrorCommand> = [.back, .home, .recents, .saveStill, .copyStill]
 }
 
 extension MirrorSurfaceView {

@@ -1,5 +1,6 @@
 package com.droiddock.app.ui.components
 
+import com.droiddock.app.ui.theme.glass.glassLift
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -57,8 +58,8 @@ fun DockCard(
         modifier
             .fillMaxWidth()
             // Press first, so the whole card (surface included) squashes / tilts / flashes, not just its content.
-            .then(if (onClick != null) Modifier.clip(shape).dockClickable(tilt = true, onClick = onClick) else Modifier)
-            .dockSurface(shape, color)
+            .then(if (onClick != null) Modifier.glassLift(shape).clip(shape).dockClickable(tilt = true, onClick = onClick) else Modifier)
+            .dockSurface(shape, color, lift = onClick == null)
             .dockCornerTicks()
             .padding(contentPadding),
     ) {

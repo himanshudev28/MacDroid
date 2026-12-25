@@ -118,7 +118,11 @@ fun DockIconBadge(
         modifier
             .size(size)
             .then(
-                if (glass) Modifier.glassControl(shape, c.container.copy(alpha = 0.78f))
+                if (glass) Modifier.glassControl(
+                    shape,
+                    // Neutral badges are a pane of clear glass (a grey tint read as a flat disc); toned ones keep their colour.
+                    if (tone == Tone.NEUTRAL) com.droiddock.app.ui.theme.glass.glassControlFill(0.9f) else c.container.copy(alpha = 0.80f),
+                )
                 else Modifier.clip(shape).then(
                     if (mono) Modifier.border(1.dp, DockTheme.colors.hairline, shape)
                     else Modifier.background(c.container)
@@ -143,6 +147,8 @@ fun DockSectionHeader(
     val color = when (style) {
         UiStyle.MINIMAL_MONO -> MaterialTheme.colorScheme.onSurfaceVariant
         UiStyle.REACH -> MaterialTheme.colorScheme.onSurfaceVariant
+        // On the colour fields an accent-coloured label has no contrast to rely on: ink.
+        UiStyle.LIQUID_GLASS -> MaterialTheme.colorScheme.onSurface
         else -> MaterialTheme.colorScheme.primary
     }
     Row(
@@ -208,8 +214,8 @@ fun Modifier.dockCornerTicks(): Modifier {
 }
 
 @Composable
-fun Modifier.dockSurface(shape: Shape, color: Color = DockTheme.colors.card): Modifier {
-    if (frostActive()) return this.frosted(shape, color)
+fun Modifier.dockSurface(shape: Shape, color: Color = DockTheme.colors.card, lift: Boolean = true): Modifier {
+    if (frostActive()) return this.frosted(shape, color, lift = lift)
     val border = DockTheme.surfaces.cardBorder
     return this.clip(shape).background(color).let { if (border != null) it.border(border, shape) else it }
 }

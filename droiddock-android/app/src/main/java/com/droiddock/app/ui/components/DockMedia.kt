@@ -185,7 +185,7 @@ private fun LightTrail(progress: Float?, playing: Boolean) {
     // Position is only known when the Mac reports it: glide to each new value
     // (critically damped, no overshoot). The trail dims 250 ms after a pause.
     val shown = animateFloatAsState(progress?.coerceIn(0f, 1f) ?: 0f, motion.smooth(), label = "np-progress")
-    val trailAlpha = animateFloatAsState(if (playing) 1f else 0.45f, if (motion.enabled) tween(250) else snap(), label = "np-trail")
+    val trailAlpha = animateFloatAsState(if (playing) 1f else 0.45f, motion.fade(), label = "np-trail")
     // The fake drift is the only loop here: only while playing, animations on, not on battery saver.
     val ambientOn = com.droiddock.app.ui.theme.rememberAmbientActive()
     val drift = if (progress == null && playing && ambientOn) {

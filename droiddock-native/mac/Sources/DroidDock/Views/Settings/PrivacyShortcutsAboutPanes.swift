@@ -64,6 +64,7 @@ struct PrivacySettingsPane: View {
 
             DDSection(tr("Privacy")) {
                 DescribedToggle(tr("Lock the pairing code"), detail: tr("Ask for Touch ID or your password before the pairing QR is shown."), isOn: $lockQR)
+                OpenPhoneLinksToggle()
                 LabeledContent {
                     Button(tr("Reset pairing…"), role: .destructive) { confirmReset = true }
                 } label: {
@@ -77,6 +78,7 @@ struct PrivacySettingsPane: View {
                 scriptToggle(tr("Ring phone"), symbol: "bell", key: ScriptGuard.ringKey, allowed: allowedActions)
                 scriptToggle(tr("Send clipboard"), symbol: "doc.on.clipboard", key: ScriptGuard.clipboardKey, allowed: allowedActions)
                 scriptToggle(tr("Start mirroring"), symbol: "rectangle.on.rectangle", key: ScriptGuard.mirrorKey, allowed: allowedActions)
+                scriptToggle(tr("Open web pages on phone"), symbol: "safari", key: ScriptGuard.openOnPhoneKey, allowed: allowedActions)
             }
 
             DDSection(tr("Crash reports"), footer: tr("Saved on this Mac only, in ~/Library/Logs/DroidDock. Nothing is ever sent anywhere.")) {

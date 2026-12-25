@@ -194,6 +194,12 @@ enum DD {
         static let iconButton: CGFloat = 28
         static let toolbarSymbol: CGFloat = 15
         static let hairline: CGFloat = 1
+        /// Widest a hand-built pane (Home, Clipboard) lays its content out. Past this the column is centred, like a
+        /// grouped `Form`, instead of stretching tiles and cards across a large window.
+        static let paneMaxWidth: CGFloat = 880
+        /// The same for a pane with one focal object (Now playing): artwork, controls and the card under them share
+        /// both edges.
+        static let paneNarrowMaxWidth: CGFloat = 720
     }
 
     // Typography: the macOS text styles (SF Pro). Body 13, Callout 12, Subheadline 11, Footnote 10.

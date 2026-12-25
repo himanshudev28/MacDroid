@@ -116,6 +116,18 @@ pub struct Config {
     /// as long as it is on.
     #[serde(default)]
     pub quickshare_enabled: bool,
+    /// Accept a Quick Share transfer without the prompt when it comes from the
+    /// paired phone: the sender's address must equal the address of the phone's
+    /// authenticated Wi-Fi link. Everyone else still gets the prompt. Off by
+    /// default: it writes files to Downloads with nobody clicking Accept.
+    #[serde(default)]
+    pub quick_share_auto_accept: bool,
+    /// The network the switch above was turned on in (`net_identity`
+    /// fingerprint). An address identifies the phone only on the network it was
+    /// seen on, so auto-accept is inert on every other network, and while this
+    /// is `None` (an old config, or a network that could not be identified).
+    #[serde(default)]
+    pub quick_share_auto_accept_net: Option<String>,
     #[serde(default = "default_mac_fs_roots")]
     pub mac_fs_roots: Vec<String>,
 
@@ -157,6 +169,11 @@ pub struct Config {
     /// Scoped to an allow-list of media hosts — see `crate::mac_media`.
     #[serde(default = "default_true")]
     pub mac_media_browser: bool,
+    /// Pause the Mac's player (or turn the volume down) while the phone is on a
+    /// call, and put it back afterwards — see `crate::call_audio`. On by
+    /// default: it only ever undoes what it did itself.
+    #[serde(default = "default_true")]
+    pub pause_media_on_call: bool,
     // ── Menu bar (AirSync+ "MenuBar Customizations") ─────────────────────
     /// What the tray icon shows beside it: `none` | `battery` | `media` | `device`.
     #[serde(default = "default_menubar_text")]
@@ -432,6 +449,8 @@ impl Default for Config {
             photo_sync_dest: None,
             mac_fs_enabled: false,
             quickshare_enabled: false,
+            quick_share_auto_accept: false,
+            quick_share_auto_accept_net: None,
             mac_fs_roots: default_mac_fs_roots(),
             webdav_writable: false,
             encrypt_link: false,
@@ -439,6 +458,7 @@ impl Default for Config {
             mac_info_sync: true,
             mac_media_sync: true,
             mac_media_browser: true,
+            pause_media_on_call: true,
             muted_apps: Vec::new(),
             notif_tiers: Default::default(),
             notif_app_settings: Default::default(),
@@ -609,6 +629,45 @@ mod tests {
         assert_eq!(cfg.low_battery_pct, 20);
         assert!(!cfg.encrypt_link);
         assert!(cfg.usb_link, "the USB link defaults on for older configs");
+        assert!(!cfg.quick_share_auto_accept, "auto-accept is opt-in");
+        assert!(cfg.pause_media_on_call, "pausing for calls defaults on for older configs");
+    }
+
+    #[test]
+    fn pause_media_on_call_round_trips_under_the_key_the_ui_uses() {
+        let mut cfg = Config::default();
+        assert!(cfg.pause_media_on_call);
+        cfg.pause_media_on_call = false;
+        let json = serde_json::to_string(&cfg).unwrap();
+        assert!(json.contains("\"pauseMediaOnCall\":false"), "{json}");
+        assert!(!serde_json::from_str::<Config>(&json).unwrap().pause_media_on_call);
+    }
+
+    /// The Mac UI reads and writes this one under the same key (`quickShareAutoAccept`).
+    #[test]
+    fn quick_share_auto_accept_round_trips_under_the_key_the_ui_uses() {
+        let mut cfg = Config::default();
+        cfg.quick_share_auto_accept = true;
+        let json = serde_json::to_string(&cfg).unwrap();
+        assert!(json.contains("\"quickShareAutoAccept\":true"), "{json}");
+        assert!(serde_json::from_str::<Config>(&json).unwrap().quick_share_auto_accept);
+    }
+
+    #[test]
+    fn the_auto_accept_network_is_absent_from_an_older_config_and_round_trips() {
+        // A config saved with the switch on, before the network was remembered:
+        // it loads, and has no network (so nothing is auto-accepted until re-armed).
+        let mut saved = serde_json::to_value(Config::default()).unwrap();
+        saved["quickShareAutoAccept"] = serde_json::json!(true);
+        saved.as_object_mut().unwrap().remove("quickShareAutoAcceptNet").expect("the key is written");
+        let old: Config = serde_json::from_value(saved).unwrap();
+        assert!(old.quick_share_auto_accept);
+        assert_eq!(old.quick_share_auto_accept_net, None);
+        let mut cfg = Config::default();
+        cfg.quick_share_auto_accept_net = Some("0123abcd".into());
+        let json = serde_json::to_string(&cfg).unwrap();
+        assert!(json.contains("\"quickShareAutoAcceptNet\":\"0123abcd\""), "{json}");
+        assert_eq!(serde_json::from_str::<Config>(&json).unwrap().quick_share_auto_accept_net.as_deref(), Some("0123abcd"));
     }
 
     #[test]

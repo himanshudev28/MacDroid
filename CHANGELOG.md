@@ -8,6 +8,40 @@ to a generic body.
 
 ---
 
+## v4.2.0
+
+A new Liquid Glass look on the phone, a cleaner Mac window, and more that works between the two. Update both apps.
+
+**Android: Liquid Glass, rebuilt**
+- The tab bar is now clear glass that blurs and bends what scrolls behind it. Hold or drag it and a droplet follows your finger to the tab you want.
+- Glass no longer turns into plain blur when you switch tabs.
+- Scrolling and tab switches are smoother.
+- A calmer background in your phone's own accent colours, and clearer cards and buttons.
+
+**Mac: a cleaner window**
+- The collapsed sidebar is grouped like the full one, with consistent icons, tooltips and room for the window buttons.
+- The window can be made narrower: columns fold away one at a time instead of being cut off.
+- In the Minimal layout, the dock no longer covers the last rows of Calls and Messages.
+
+**New between Mac and phone**
+- **Calls and sound:** what's playing on the Mac pauses or gets quieter during a phone call, and comes back afterwards.
+- **Call history** from the phone, in Calls.
+- **Links:** share a link from the phone to open it on the Mac, or send the page in your front Safari or Chrome window to the phone.
+- **Phone status** at a glance: signal, network, storage, ringer, and whether the phone is locked.
+- **Mirroring:** drop files on the mirror to send them, drag a still out into another app, and use shortcuts for Back, Home and Recents.
+- **Quick Share** can accept files from your own phone automatically, on your home network (off by default).
+- **Automation:** pause and resume the link from Tasker, MacroDroid or adb (off by default). See [docs/AUTOMATION.md](https://github.com/himanshudev28/MacDroid/blob/main/droiddock-android/docs/AUTOMATION.md).
+
+**Privacy and safety**
+- Notification text and caller names are hidden while your Mac's screen is locked, mirrored, shared or recorded.
+- Copied passwords stay marked as sensitive on both sides, and are not sent to an older app that can't protect them.
+- Links that try to look like another site show their real address before you open them.
+
+**Fixes**
+- The link finds its way back faster after a network change or a dead connection.
+- A phone call during a WhatsApp or other internet call now reaches the Mac.
+- Out-of-range values from a phone or a nearby device can no longer crash the Mac app.
+
 ## v4.1.2
 
 DroidDock now runs on Intel Macs.

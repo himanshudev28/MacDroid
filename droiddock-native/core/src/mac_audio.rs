@@ -49,6 +49,26 @@ pub fn output_volume_percent() -> Option<u8> {
     imp::output_volume_percent()
 }
 
+/// The CoreAudio id of the default output device, or `None` when there is none
+/// (or it could not be read). An id names one device for as long as it stays
+/// attached; a device that was unplugged and came back has a new one.
+pub fn default_output_device() -> Option<u32> {
+    imp::default_device()
+}
+
+/// One device's main volume (0-100), whether or not it is the default output
+/// right now. `None` when it is gone or has no software volume.
+pub fn device_volume_percent(device: u32) -> Option<u8> {
+    imp::device_volume_percent(device)
+}
+
+/// Set one device's main volume (0-100). Unlike [`set_output_volume_percent`]
+/// this never touches mute: it is for putting a level back, and a Mac that was
+/// muted in the meantime stays muted.
+pub fn set_device_volume_percent(device: u32, level: u8) -> bool {
+    imp::set_device_volume_percent(device, level)
+}
+
 /// Set the default output device's main volume (0-100) in-process. `false`
 /// when the device has no settable software volume — the caller falls back to
 /// AppleScript. Also clears mute for a non-zero level, like the volume keys.
@@ -134,10 +154,10 @@ mod imp {
     const VIRTUAL_MAIN_VOLUME: u32 = u32::from_be_bytes(*b"vmvc"); // kAudioHardwareServiceDeviceProperty_VirtualMainVolume
 
     pub fn output_volume_percent() -> Option<u8> {
-        let mut device: u32 = 0;
-        if !read(SYSTEM_OBJECT, DEFAULT_OUTPUT, &mut device) || device == 0 {
-            return None;
-        }
+        device_volume_percent(default_device()?)
+    }
+
+    pub fn device_volume_percent(device: u32) -> Option<u8> {
         let address = PropertyAddress {
             selector: VIRTUAL_MAIN_VOLUME,
             scope: SCOPE_OUTPUT,
@@ -164,7 +184,7 @@ mod imp {
 
     const MUTE: u32 = u32::from_be_bytes(*b"mute"); // kAudioDevicePropertyMute
 
-    fn default_device() -> Option<u32> {
+    pub fn default_device() -> Option<u32> {
         let mut device: u32 = 0;
         (read(SYSTEM_OBJECT, DEFAULT_OUTPUT, &mut device) && device != 0).then_some(device)
     }
@@ -187,14 +207,18 @@ mod imp {
 
     pub fn set_output_volume_percent(level: u8) -> bool {
         let Some(device) = default_device() else { return false };
-        let vol = (level.min(100) as f32) / 100.0;
-        if !set_prop(device, VIRTUAL_MAIN_VOLUME, &vol) {
+        if !set_device_volume_percent(device, level) {
             return false;
         }
         if level > 0 {
             let _ = set_prop(device, MUTE, &0u32); // best effort: many devices have no mute
         }
         true
+    }
+
+    pub fn set_device_volume_percent(device: u32, level: u8) -> bool {
+        let vol = (level.min(100) as f32) / 100.0;
+        set_prop(device, VIRTUAL_MAIN_VOLUME, &vol)
     }
 
     pub fn output_muted() -> Option<bool> {
@@ -233,6 +257,15 @@ mod imp {
     pub fn output_volume_percent() -> Option<u8> {
         None
     }
+    pub fn default_device() -> Option<u32> {
+        None
+    }
+    pub fn device_volume_percent(_device: u32) -> Option<u8> {
+        None
+    }
+    pub fn set_device_volume_percent(_device: u32, _level: u8) -> bool {
+        false
+    }
     pub fn set_output_volume_percent(_level: u8) -> bool {
         false
     }
@@ -254,6 +287,20 @@ mod tests {
             super::output_active().is_some(),
             "CoreAudio refused the property read — selector or struct layout is wrong"
         );
+    }
+
+    /// The call-audio restore asks a device by id, not "the default one".
+    #[test]
+    fn a_device_can_be_read_by_id_and_a_missing_one_is_unknown() {
+        if let Some(device) = super::default_output_device() {
+            assert_eq!(super::device_volume_percent(device), super::output_volume_percent());
+        }
+        // `kAudioObjectUnknown`, and an id nothing has: what an unplugged
+        // device looks like. Neither reads as a level, and neither can be set.
+        for gone in [0, u32::MAX] {
+            assert_eq!(super::device_volume_percent(gone), None);
+            assert!(!super::set_device_volume_percent(gone, 50));
+        }
     }
 
     /// Must agree with AppleScript's `output volume`, which `mac_info` used to

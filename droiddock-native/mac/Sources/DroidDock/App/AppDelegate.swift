@@ -49,6 +49,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         #if DEBUG || DD_BENCH
         if OTPDetectorSelfTest.runIfRequested() { return }   // DD_SELFTEST_OTP=1
         if CommandBarSelfTest.runIfRequested() { return }   // DD_SELFTEST_CMDBAR=1
+        if NextBatchSelfTest.runIfRequested() { return }   // DD_SELFTEST_NEXT=1
         if DDSelfTest.runIfRequested() { return }   // DD_SELFTEST=mirror|audio|all (WP4)
         #endif
         AppModel.shared.start()

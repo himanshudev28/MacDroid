@@ -98,6 +98,7 @@ import com.droiddock.app.ui.theme.dockEnter
 import com.droiddock.app.ui.theme.dockEnterTransition
 import com.droiddock.app.ui.theme.dockExitTransition
 import com.droiddock.app.ui.theme.dockPageBackground
+import com.droiddock.app.ui.theme.dockScrollFade
 import com.droiddock.app.ui.theme.dockReveal
 import kotlinx.coroutines.delay
 
@@ -317,7 +318,9 @@ private fun PermissionsPage(onNext: () -> Unit) {
     val ready = items.count { granted[it.id] == true }
 
     Column(Modifier.fillMaxSize()) {
-        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
+        // What scrolls past the top fades into the page under the step row instead of being cut in half by it.
+        val scroll = rememberScrollState()
+        Column(Modifier.weight(1f).fillMaxWidth().dockScrollFade(scroll).verticalScroll(scroll)) {
             Spacer(Modifier.height(16.dp))
             Text(
                 t("Turn on what you need"),
@@ -469,9 +472,10 @@ private fun DonePage(onFinish: (Boolean) -> Unit) {
 /** Centred while it fits; scrolls when it does not (landscape, large font scale). */
 @Composable
 private fun CenteredScroll(modifier: Modifier, content: @Composable ColumnScope.() -> Unit) {
-    BoxWithConstraints(modifier) {
+    val scroll = rememberScrollState()
+    BoxWithConstraints(modifier.dockScrollFade(scroll)) {
         Column(
-            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min = maxHeight),
+            Modifier.fillMaxWidth().verticalScroll(scroll).heightIn(min = maxHeight),
             verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally,
             content = content,

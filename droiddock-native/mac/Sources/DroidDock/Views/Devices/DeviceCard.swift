@@ -21,7 +21,7 @@ struct DeviceCard: View {
     private var isWifi: Bool { device.transport == "wifi" }
     private var name: String { appInfo?.model ?? info?.model ?? (device.model.isEmpty ? device.serial : device.model) }
     private var battery: Int? {
-        if let b = appInfo?.battery ?? info?.battery { return Int(b.rounded()) }
+        if let b = appInfo?.battery ?? info?.battery { return b.rounded().clampedInt }
         return nil
     }
     private var charging: Bool { appInfo?.charging ?? info?.charging ?? false }
@@ -143,7 +143,7 @@ struct DeviceCard: View {
                     lastVolSent = new
                 }
             }
-            Text("\(Int((volValue / max(v.max, 1) * 100).rounded()))%").font(DD.Font.caption).monospacedDigit()
+            Text("\((volValue / max(v.max, 1) * 100).rounded().clampedInt)%").font(DD.Font.caption).monospacedDigit()
                 .foregroundStyle(DD.dim).frame(width: 46, alignment: .trailing)
         }
         .accessibilityElement(children: .combine)

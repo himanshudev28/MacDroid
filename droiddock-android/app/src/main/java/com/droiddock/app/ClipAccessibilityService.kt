@@ -50,6 +50,12 @@ class ClipAccessibilityService : AccessibilityService() {
     /** Path 1 — direct clipboard read (works while DroidDock is focused). */
     private fun onClipChanged(cm: ClipboardManager, attempt: Int) {
         if (!Prefs.clipboardAuto(applicationContext)) return
+        // A copy its source marked sensitive (a password manager) is never synced on its own,
+        // and whatever text an event captured just before it must not go out in its place.
+        if (ClipGuard.isSensitive(runCatching { cm.primaryClipDescription }.getOrNull())) {
+            candidate = ""
+            return
+        }
         val text = cm.primaryClip?.takeIf { it.itemCount > 0 }
             ?.getItemAt(0)?.coerceToText(this)?.toString().orEmpty()
         if (text.isEmpty()) {
@@ -63,6 +69,12 @@ class ClipAccessibilityService : AccessibilityService() {
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         event ?: return
         if (!Prefs.clipboardAuto(applicationContext)) return
+        // Text selected or long-pressed in a password field is never a candidate, and it also
+        // voids an older candidate: the "copied" toast that follows belongs to the password.
+        if (event.isPassword && event.eventType != AccessibilityEvent.TYPE_NOTIFICATION_STATE_CHANGED) {
+            candidate = ""
+            return
+        }
         when (event.eventType) {
             AccessibilityEvent.TYPE_VIEW_TEXT_SELECTION_CHANGED ->
                 selectedText(event)?.let { setCandidate(it) }      // exact substring
@@ -125,6 +137,8 @@ class ClipAccessibilityService : AccessibilityService() {
 
     private fun deliver(text: String) {
         if (text.isEmpty() || text == lastSent) return
+        // Last line of defence for both paths: the clipboard holds exactly this text and says it is sensitive.
+        if (ClipGuard.currentClipIsSensitive(applicationContext, text)) return
         lastSent = text
         if (ConnectionManager.sendClipboardText(text)) {
             ConnectionManager.lastEvent.value = "clipboard → Mac"

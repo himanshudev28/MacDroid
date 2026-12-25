@@ -3,6 +3,8 @@ import AppKit
 /// What a script wants to do; only the verbs that send data, ring or mirror are guarded.
 enum ScriptVerb {
     case ring, sendClipboard, sendFile(names: [String]), sendSMS(to: String), mirror
+    /// Open a web page on the phone ("open on phone"); `host` is shown in the question.
+    case openOnPhone(host: String)
 
     /// Key in the per-action allow list; nil = never coverable by "Always Allow". File sends (the path is arbitrary,
     /// `~/.ssh/id_rsa`) and texts (a script could text any number) always ask.
@@ -11,6 +13,7 @@ enum ScriptVerb {
         case .ring: return ScriptGuard.ringKey
         case .sendClipboard: return ScriptGuard.clipboardKey
         case .mirror: return ScriptGuard.mirrorKey
+        case .openOnPhone: return ScriptGuard.openOnPhoneKey
         case .sendFile, .sendSMS: return nil
         }
     }
@@ -27,6 +30,7 @@ enum ScriptVerb {
             return (tr("Allow a script to send files to your phone?"), head + "\n\n" + shown + more)
         case .sendSMS(let to): return (tr("Allow a script to send a text message?"), tr("A script wants to send a text from your phone to {number}.", ["number": to]))
         case .mirror: return (tr("Start mirroring your phone?"), tr("A link or script asked DroidDock to show your phone screen on this Mac."))
+        case .openOnPhone(let host): return (tr("Allow a script to open a web page on your phone?"), tr("A script wants to open {host} in your phone's browser.", ["host": host]))
         }
     }
 }
@@ -36,9 +40,15 @@ enum ScriptVerb {
 @MainActor
 enum ScriptGuard {
     static let ringKey = "ring", clipboardKey = "clipboard", mirrorKey = "mirror"
+    /// A script may open web pages on the phone without asking.
+    static let openOnPhoneKey = "openonphone"
+    /// Not a script verb: "Open links from my phone automatically" (Continue browsing, phone to Mac). Kept in the
+    /// same list so every "do this without asking" choice lives in one place.
+    static let openLinksKey = "openurl"
+    static let knownKeys = [ringKey, clipboardKey, mirrorKey, openOnPhoneKey, openLinksKey]
 
     static func parse(_ s: String) -> Set<String> {
-        Set(s.split(separator: ",").map { String($0) }.filter { [ringKey, clipboardKey, mirrorKey].contains($0) })
+        Set(s.split(separator: ",").map { String($0) }.filter { knownKeys.contains($0) })
     }
 
     /// One-off: the old single "allow everything" flag becomes ring + clipboard + mirror (never SMS), then is no longer read.

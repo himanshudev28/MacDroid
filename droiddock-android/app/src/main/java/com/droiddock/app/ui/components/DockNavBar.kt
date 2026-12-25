@@ -3,14 +3,10 @@ package com.droiddock.app.ui.components
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.offset
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.unit.IntOffset
 import com.droiddock.app.ui.theme.dockPress
-import kotlin.math.roundToInt
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -29,7 +25,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -65,8 +60,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.droiddock.app.ui.theme.DockTheme
 import com.droiddock.app.ui.theme.UiStyle
-import com.droiddock.app.ui.theme.glass.GlassRole
-import com.droiddock.app.ui.theme.glass.GlassSurface
+import com.droiddock.app.ui.theme.glass.glassBar
 
 @Immutable
 data class DockNavItem(
@@ -80,8 +74,7 @@ data class DockNavItem(
 
 /**
  * Bottom navigation, per "Docking" signature:
- * - DEPTH (Liquid Glass): floating glass pill; the indicator is a droplet whose two edges travel on different springs,
- *   so it stretches toward the new tab and settles.
+ * - DEPTH (Liquid Glass): a floating pane of clear glass with a droplet for the selected tab ([GlassNavBar]).
  * - BLOCKS (Material You): icons only, except the selected tab, which grows into a filled primary block with its label.
  * - INSTRUMENT (Minimal Mono): flat bar, hairline on top, mono labels; one underline steps across mechanically.
  * - SHELF (Reach): labels always, the selected icon lifts and a dot sits under its label.
@@ -96,7 +89,7 @@ fun DockNavBar(
     val haptics = DockTheme.haptics
     val pick: (String) -> Unit = { id -> if (id != selected) haptics.select(); onSelect(id) }
     when (DockTheme.style) {
-        UiStyle.LIQUID_GLASS -> GlassPillBar(items, selected, pick, modifier)
+        UiStyle.LIQUID_GLASS -> GlassNavBar(items, selected, onSelect, modifier)
         UiStyle.MINIMAL_MONO -> MonoBar(items, selected, pick, modifier)
         UiStyle.MATERIAL_YOU -> BlocksBar(items, selected, pick, modifier)
         UiStyle.REACH -> ShelfBar(items, selected, pick, modifier)
@@ -119,94 +112,6 @@ private fun BadgeIcon(item: DockNavItem, on: Boolean, tint: Color) {
         }
     } else {
         Icon(icon, null, tint = tint, modifier = Modifier.size(24.dp))
-    }
-}
-
-@Composable
-private fun GlassPillBar(items: List<DockNavItem>, selected: String?, onSelect: (String) -> Unit, modifier: Modifier) {
-    val s = MaterialTheme.colorScheme
-    val h = DockTheme.spacing.navHeight
-    val pad = 6.dp
-    Box(
-        modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars).padding(bottom = 12.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        GlassSurface(
-            shape = CircleShape,
-            modifier = Modifier.padding(horizontal = 20.dp).widthIn(max = 480.dp).fillMaxWidth().height(h),
-            role = GlassRole.CONTROL,
-        ) {
-            val motion = DockTheme.motion
-            val n = items.size.coerceAtLeast(1)
-            val idx = items.indexOfFirst { it.id == selected }
-            // The last real selection: the indicator fades out (not slides away) when nothing is selected.
-            val last = remember { intArrayOf(maxOf(idx, 0)) }
-            if (idx >= 0) last[0] = idx
-            // Droplet: the leading edge runs ahead (stiff), the trailing edge follows (soft), so the indicator stretches
-            // toward the new tab and pulls itself together. Animations off: both snap.
-            val lead = animateFloatAsState(
-                last[0].toFloat(),
-                if (motion.enabled) androidx.compose.animation.core.spring(0.85f, motion.spatialStiffness * 2.2f) else androidx.compose.animation.core.snap(),
-                label = "pill-lead",
-            )
-            val trail = animateFloatAsState(
-                last[0].toFloat(),
-                if (motion.enabled) androidx.compose.animation.core.spring(0.78f, motion.spatialStiffness * 0.9f) else androidx.compose.animation.core.snap(),
-                label = "pill-trail",
-            )
-            val shown = animateFloatAsState(if (idx >= 0) 1f else 0f, motion.fade(), label = "pill-a")
-            val indicator = s.primary.copy(alpha = if (DockTheme.colors.isDark) 0.24f else 0.14f)
-            val itemShape = RoundedCornerShape(h / 2 - pad)  // concentric: outer radius - padding
-            BoxWithConstraints(Modifier.fillMaxSize().padding(pad)) {
-                val itemW = maxWidth / n
-                // Matched-element style: ONE indicator that slides between items (chrome spring,
-                // never bounces); position is read in the layout lambda, not in composition.
-                Box(
-                    Modifier
-                        .fillMaxSize()
-                        .graphicsLayer { alpha = shown.value }
-                        .drawBehind {
-                            val w = itemW.toPx()
-                            val a = minOf(lead.value, trail.value)
-                            val b = maxOf(lead.value, trail.value)
-                            // Stretched droplet: thinner while it is long, so the area stays about the same.
-                            val stretch = (b - a).coerceIn(0f, 1f)
-                            val inset = size.height * 0.08f * stretch
-                            val rtl = layoutDirection == androidx.compose.ui.unit.LayoutDirection.Rtl
-                            val left = if (rtl) size.width - (b + 1f) * w else a * w
-                            drawRoundRect(
-                                indicator,
-                                topLeft = androidx.compose.ui.geometry.Offset(left, inset),
-                                size = androidx.compose.ui.geometry.Size((b - a + 1f) * w, size.height - inset * 2),
-                                cornerRadius = androidx.compose.ui.geometry.CornerRadius((size.height - inset * 2) / 2),
-                            )
-                        },
-                )
-                Row(Modifier.fillMaxSize().selectableGroup(), verticalAlignment = Alignment.CenterVertically) {
-                    items.forEach { item ->
-                        val on = item.id == selected
-                        val fg by animateColorAsState(
-                            if (on) s.primary else s.onSurface.copy(alpha = 0.78f), motion.fade(), label = "pill-fg",
-                        )
-                        val interaction = remember(item.id) { MutableInteractionSource() }
-                        Column(
-                            Modifier
-                                .weight(1f)
-                                .fillMaxHeight()
-                                .dockPress(interaction)
-                                .clip(itemShape)
-                                .selectable(on, interactionSource = interaction, indication = ripple(), role = Role.Tab) { onSelect(item.id) },
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center,
-                        ) {
-                            BadgeIcon(item, on, fg)
-                            Text(item.label, style = MaterialTheme.typography.labelSmall, color = fg, maxLines = 1,
-                                overflow = TextOverflow.Ellipsis)
-                        }
-                    }
-                }
-            }
-        }
     }
 }
 
@@ -359,7 +264,7 @@ fun DockNavRail(
     val style = DockTheme.style
     if (style == UiStyle.LIQUID_GLASS) {
         Box(modifier.fillMaxHeight().windowInsetsPadding(WindowInsets.systemBars).padding(12.dp), contentAlignment = Alignment.Center) {
-            GlassSurface(RoundedCornerShape(36.dp), Modifier.width(80.dp), role = GlassRole.CONTROL) {
+            Box(Modifier.width(80.dp).glassBar { it.radius = 36.dp.toPx() }) {
                 Column(
                     Modifier.padding(vertical = 12.dp).selectableGroup(),
                     verticalArrangement = Arrangement.spacedBy(8.dp),

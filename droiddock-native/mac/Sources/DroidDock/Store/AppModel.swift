@@ -20,6 +20,8 @@ final class AppModel {
     // Link
     private(set) var wifi = WifiStatus()
     private(set) var deviceInfo: AppDeviceInfo?
+    /// The phone's lock screen state (`phone-lock`); nil when unknown (not linked, or an older phone app).
+    private(set) var phoneLock: PhoneLockState?
     private(set) var linkQuality: LinkQuality?
     private(set) var bleStatus = BleStatus()
     /// Which link carries traffic: `.wifi` or `.ble` (the pill label).
@@ -28,6 +30,9 @@ final class AppModel {
     /// Files, photos, mirror, camera, Mac Files, wallpaper... need the Wi-Fi socket (BLE fallback §2).
     var wifiFeaturesAvailable: Bool { wifi.connected && (wifi.transport != "ble" || bleStatus.wifiAvailable) }
     private(set) var lastWifiEvent: WifiEvent?
+    /// The core could not open its port (another copy of DroidDock usually holds it), so no phone can connect.
+    /// Localized, ready to show; nil again once the port is free. Shown in Settings > Connection and as a banner.
+    private(set) var portInUseWarning: String?
     /// Set when the core blocked an older phone's unencrypted connection; cleared by Allow or when a phone links.
     private(set) var blockedPlain: BlockedPlain?
     var isConnected: Bool { wifi.connected }
@@ -56,7 +61,7 @@ final class AppModel {
         }
     }
     var phoneName: String? { wifi.connected ? wifi.phoneName : nil }  // config.deviceName is THIS Mac's name, never the phone's
-    var batteryPercent: Int? { deviceInfo?.battery.map { Int($0.rounded()) } }
+    var batteryPercent: Int? { deviceInfo?.battery.map { $0.rounded().clampedInt } }
     var isCharging: Bool { deviceInfo?.charging ?? false }
     var isPaused: Bool {
         guard let until = config?.pausedUntil, until > 0 else { return false }
@@ -108,6 +113,8 @@ final class AppModel {
     /// Id of the request already accepted (from the sheet or the notification); the sheet then shows progress.
     var quickShareAcceptedId: Int?
     private(set) var quickShareProgress: QuickShareProgress?
+    /// Transfers under way that were accepted without a prompt: their outcome is shown even with the window closed.
+    @ObservationIgnored private var quickShareAutoAccepted: Set<Int> = []
     private(set) var quickShareReceived: [String] = []
     /// Quick Share *send* (Mac → nearby device). Devices appear while discovery runs.
     private(set) var quickShareDevices: [QuickShareDevice] = []
@@ -165,6 +172,7 @@ final class AppModel {
             BleService.shared.install()   // sinks only: creates no CBCentralManager, so no Bluetooth prompt
             try Core.shared.start()
             coreReady = true
+            PrivacyShield.shared.start()   // lock / mirroring watch for banner redaction; event-driven
         } catch {
             coreError = error.localizedDescription
             dlog("core start failed: \(error)")
@@ -189,6 +197,23 @@ final class AppModel {
         pendingURLs.removeAll()
         #if DEBUG
         if let c = config { dlog("config loaded: port \(c.port)") }
+        // QA: `DD_NEXT_PROBE=1` exercises the two new phone commands once a (fake) phone is linked and prints the results.
+        if ProcessInfo.processInfo.environment["DD_NEXT_PROBE"] != nil {
+            Task { @MainActor [weak self] in
+                for _ in 0..<60 where self?.wifi.connected != true { try? await Task.sleep(for: .milliseconds(500)) }
+                try? await Task.sleep(for: .seconds(1))
+                do {
+                    let page = try await Core.shared.phoneCallLog()
+                    print("PROBE call-log: \(page.items.count) items, more=\(page.more), first=\(page.items.first?.name ?? "-") kind=\(page.items.first?.kind ?? "-")")
+                } catch { print("PROBE call-log error: \(error.localizedDescription)") }
+                do { try await Core.shared.phoneOpenUrl("https://example.com/from-mac", title: "From the Mac"); print("PROBE open-url: sent") }
+                catch { print("PROBE open-url error: \(error.localizedDescription)") }
+                do { try await Core.shared.phoneOpenUrl("javascript:alert(1)"); print("PROBE open-url bad: SENT (wrong)") }
+                catch { print("PROBE open-url bad: refused (\(error.localizedDescription))") }
+                print("PROBE device-info: \(String(describing: self?.deviceInfo))")
+                fflush(stdout)
+            }
+        }
         // QA: `DD_FAKE_CALL=ringing|active` shows the call banner a few seconds after launch (the fake phone has no `--ring`).
         if let st = ProcessInfo.processInfo.environment["DD_FAKE_CALL"], !st.isEmpty {
             Task { @MainActor [weak self] in
@@ -232,6 +257,10 @@ final class AppModel {
         case "media":
             var m = media ?? MediaState(); m.pos = (m.pos ?? 0) + 1000; applyMedia(m)
         case "sms": smsRevision += 1
+        case "transfer":
+            let now = Date().timeIntervalSince1970 * 1000
+            setTransfers([TransferEntry(key: 1, name: "IMG_2041.jpg", dir: "toPhone", source: "files", unit: "bytes", total: 100, done: 64, status: "active",
+                                        startedMs: now, updatedMs: now, speed: 0, cancellable: true)])
         default: break
         }
     }
@@ -568,7 +597,7 @@ final class AppModel {
         case "verifying": return tr("Verifying…")
         case "installing": return tr("Installing…")
         case "restarting": return tr("Restarting…")
-        default: return tr("Downloading… {p}%", ["p": String(Int(p.percent ?? 0))])
+        default: return tr("Downloading… {p}%", ["p": String((p.percent ?? 0).clampedInt)])
         }
     }
 
@@ -668,6 +697,11 @@ final class AppModel {
         toast(.ok, tr("Verification code copied"))
     }
 
+    #if DEBUG || DD_BENCH
+    /// Self-test only: one core event, as if the core had sent it.
+    func debugHandle(_ ev: CoreEvent) { handle(ev) }
+    #endif
+
     private func handle(_ ev: CoreEvent) {
         #if DEBUG
         if Self.traceLink, ev.name == "wifi-status" || ev.name == "link-quality" {
@@ -679,6 +713,8 @@ final class AppModel {
             if let c = decode(DroidConfig.self, ev) { receiveConfig(c) }
         case "pairing-changed":
             // The Mac's LAN addresses changed: re-read them for the QR and address rows.
+            // The core also sends this when a busy port came free, which withdraws the warning.
+            set(\.portInUseWarning, nil)
             Task { await refreshPairing() }
         case "wifi-status":
             guard let s = decode(WifiStatus.self, ev) else { return }
@@ -688,6 +724,8 @@ final class AppModel {
             if !s.connected {
                 if wasConnected { armReconnectGrace() }
                 set(\.media, nil); set(\.mediaArt, nil); set(\.activeCall, nil); set(\.deviceInfo, nil); set(\.linkQuality, nil)
+                set(\.phoneLock, nil)
+                CallLogStore.shared.reset()   // the call history is the phone's: gone with the link, never kept
                 // A phone that drops mid-ring must not leave its "Incoming call" card (or banner) behind.
                 dropCallCards()
                 VirtualDisplayBars.shared.phoneDisconnected(adbDeviceAttached: devices.contains { $0.state == "device" })
@@ -704,8 +742,22 @@ final class AppModel {
             if let e = wifiEvent, e.action == "allow-plain", let id = e.deviceId {
                 blockedPlainEvent(deviceId: id, name: e.params?["name"] ?? tr("phone"))
             }
+            // Two kinds of core message must reach the user wherever they are: a toast if the window is in
+            // front, a floating banner otherwise. (Untagged wifi-events are log-only, as before.)
+            if let e = wifiEvent, e.action == "port-in-use" {
+                set(\.portInUseWarning, e.display)
+                NotificationClickActions.shared.notify(.bad, e.display)
+            } else if let e = wifiEvent, e.action == "notice" {
+                NotificationClickActions.shared.notify(e.kind == "bad" ? .bad : .info, e.display)
+            }
+        case "open-url":
+            // Continue browsing: a web link the phone sent (already checked by the core). Never opened unasked
+            // unless the user turned that on.
+            if let link = decode(IncomingLink.self, ev) { ContinueBrowsing.shared.received(link) }
         case "device-info":
             if let i = decode(AppDeviceInfo.self, ev) { set(\.deviceInfo, i) }
+        case "phone-lock":
+            set(\.phoneLock, decode(PhoneLockState.self, ev))
         case "link-quality":
             if var q = decode(LinkQuality.self, ev) {
                 q.rttMs = q.rttMs.map { ($0 / 5).rounded() * 5 }   // 5 ms buckets: jitter must not publish
@@ -779,22 +831,32 @@ final class AppModel {
                 // Already prompting, or the same device was just declined: decline quietly, no notification.
                 Task { try? await Core.shared.quickshareRespond(id: r.id, accept: false) }
             } else { quickShare = r; quickShareAcceptedId = nil; quickShareProgress = nil; NotificationService.shared.quickShareRequested(r) }
+        case "quickshare-auto-accepted":
+            // The paired phone's own transfer, taken without a prompt (Settings › Files & Sharing › Quick Share): no
+            // sheet, so say that it started. "Received n files" follows from `quickshare-received`, as a banner if
+            // the window is closed: nothing else would show that files arrived.
+            if let id = decode(QuickShareRejected.self, ev)?.id { quickShareAutoAccepted.insert(id) }
+            NotificationClickActions.shared.notify(.info, tr("Receiving…"), windowOnly: true)
         case "quickshare-rejected":
             // Consent timeout or the sender gave up: the sheet and notification are stale.
             let id = decode(QuickShareRejected.self, ev)?.id
+            _ = quickShareWasAuto(id)
             if quickShare != nil, quickShareEnded(id: id) { toast(.info, tr("Quick Share request expired")) }
         case "quickshare-progress":
-            set(\.quickShareProgress, decode(QuickShareProgress.self, ev))
+            // Only the transfer the sheet is about: an automatic one may be running at the same time.
+            if let p = decode(QuickShareProgress.self, ev), let cur = quickShare, p.id == cur.id { set(\.quickShareProgress, p) }
         case "quickshare-received":
             if let r = decode(QuickShareReceived.self, ev) {
                 quickShareReceived = r.paths
                 _ = quickShareEnded(id: r.id)
-                toast(.ok, tn("Received {n} file", "Received {n} files", r.paths.count))
+                let text = tn("Received {n} file", "Received {n} files", r.paths.count)
+                if quickShareWasAuto(r.id) { NotificationClickActions.shared.notify(.ok, text) } else { toast(.ok, text) }
             }
         case "quickshare-error":
             if let e = decode(ErrorPayload.self, ev) {
                 _ = quickShareEnded(id: e.id)
-                toast(.bad, e.error ?? tr("Quick Share failed"))
+                let text = e.error ?? tr("Quick Share failed")
+                if quickShareWasAuto(e.id) { NotificationClickActions.shared.notify(.bad, text) } else { toast(.bad, text) }
             }
         case "quickshare-devices":
             if let d = decode([QuickShareDevice].self, ev) { set(\.quickShareDevices, d) }
@@ -856,6 +918,9 @@ final class AppModel {
         }
     }
 
+    /// Whether `id` was accepted without a prompt. Asked once, when the transfer ends.
+    private func quickShareWasAuto(_ id: Int?) -> Bool { id.map { quickShareAutoAccepted.remove($0) != nil } ?? false }
+
     /// Mirrors App.tsx: ringing adds a call card, active swaps controls, idle clears.
     private func applyCall(_ c: IncomingCall) {
         if c.state != "dialing" { dialExpiry?.cancel(); dialExpiry = nil }
@@ -892,6 +957,7 @@ final class AppModel {
                 dropCallCards()
             }
             if let cur = activeCall, ["ringing", "dialing", "active"].contains(cur.state) { set(\.activeCall, nil) }
+            CallLogStore.shared.callEnded()   // the call just finished is now the newest entry of the history
         }
     }
 
@@ -928,11 +994,12 @@ enum NavTrail {
 }
 
 extension AppModel {
-    /// Clears the Quick Share prompt when `id` is the current request (or absent, for older cores).
-    /// Returns whether it cleared anything. A late event for an older request leaves the current one alone.
+    /// Clears the Quick Share prompt when `id` is the current request. Returns whether it cleared anything.
+    /// An event for another request leaves it alone, and so does one with no id: that connection ended before it
+    /// asked for anything, so it cannot be the one being asked about.
     @discardableResult
     func quickShareEnded(id: Int?) -> Bool {
-        guard let cur = quickShare, id == nil || id == cur.id else { return false }
+        guard let cur = quickShare, id == cur.id else { return false }
         quickShare = nil; quickShareAcceptedId = nil; quickShareProgress = nil
         NotificationService.shared.quickShareResolved(id: cur.id)
         return true

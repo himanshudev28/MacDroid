@@ -22,7 +22,8 @@ struct ClipboardScreen: View {
                         macClipboardSection
                     }
                     .padding(DD.Space.content)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .frame(maxWidth: DD.Size.paneMaxWidth + DD.Space.content * 2, alignment: .leading)
+                    .frame(maxWidth: .infinity)
                 }
             }
         }
@@ -71,7 +72,7 @@ struct ClipboardScreen: View {
             Card(padding: 0) {
                 VStack(spacing: 0) {
                     preview.padding(DD.Space.lg).frame(maxWidth: .infinity, alignment: .leading)
-                    Divider().overlay(DD.line)
+                    RowSeparator()
                     HStack {
                         Text(footnote).font(DD.Font.caption).foregroundStyle(DD.dim)
                         Spacer()

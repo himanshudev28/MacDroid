@@ -78,6 +78,7 @@ final class NotificationClickActions {
     func handleBannerClick(key: String) {
         if key.hasPrefix(Self.infoPrefix) { WindowControl.showMain(); return }   // a status banner from `notify`: just show the window
         if key == AppModel.allowPlainBannerID { AppModel.shared.blockedPlainBannerClicked(); return }   // the "Allow without encryption?" banner
+        if key == ContinueBrowsing.bannerID { ContinueBrowsing.shared.openPending(); return }   // "Open link from phone"
         NotificationService.shared.remove(id: key)   // handled: drop its Notification Center copy, as macOS does
         guard NotifPrefs.openOnClick else { return }
         let pkg = package(forNotificationKey: key)
@@ -118,6 +119,7 @@ final class NotificationClickActions {
 
     /// Whether an "Open" button makes sense: the phone is linked and still has this notification in our list.
     func canOpenOnPhone(key: String) -> Bool {
+        if key == ContinueBrowsing.bannerID { return ContinueBrowsing.shared.hasPending }   // its Open button opens the link on this Mac
         let m = AppModel.shared
         return m.wifi.connected && m.notifications.contains { $0.key == key }
     }
@@ -126,6 +128,7 @@ final class NotificationClickActions {
     /// virtual display whenever that is possible, so the phone's screen stays free. Only an app set to "Open on
     /// phone", or a Mac without ADB + a capable scrcpy, gets the whole-phone mirror.
     func open(key: String, pkg: String? = nil, app: String? = nil) {
+        if key == ContinueBrowsing.bannerID { ContinueBrowsing.shared.openPending(); return }
         if windowSerial != nil, mode(for: package(forNotificationKey: key) ?? pkg) != "phone" { openInOwnWindow(key: key, pkg: pkg, app: app) }
         else { openOnPhone(key: key, pkg: pkg, app: app) }
     }

@@ -16,6 +16,7 @@
 "A link or script asked DroidDock to start desktop mode on your phone." = "リンクまたはスクリプトが、スマートフォンでデスクトップモードを開始するようDroidDockに求めました。";
 "A number and a message are required" = "番号とメッセージが必要です";
 "A script is asking DroidDock to make your phone ring." = "スクリプトがDroidDockにスマートフォンを鳴らすよう求めています。";
+"A script wants to open {host} in your phone's browser." = "スクリプトがお使いの電話のブラウザで{host}を開こうとしています。";
 "A script wants to send a text from your phone to {number}." = "スクリプトがあなたのスマートフォンから{number}にメッセージを送信しようとしています。";
 "A script wants to send {n} file to your phone's Downloads folder." = "スクリプトがスマートフォンのダウンロードフォルダに{n}個のファイルを送信しようとしています。";
 "A script wants to send {n} files to your phone's Downloads folder." = "スクリプトがスマートフォンのダウンロードフォルダに{n}個のファイルを送信しようとしています。";
@@ -37,12 +38,14 @@
 "About" = "このアプリについて";
 "Accent colour" = "アクセントカラー";
 "Accept" = "受け入れる";
+"Accept from my phone automatically" = "自分のスマホからは自動で受け入れる";
 "Accept only if this code matches the one on the sending device." = "送信側のデバイスに表示されているコードと一致する場合のみ受け入れてください。";
 "Accept the capture request to start streaming." = "キャプチャのリクエストを許可するとストリーミングが始まります。";
 "Accessibility" = "アクセシビリティ";
 "Accessibility permission" = "アクセシビリティの権限";
 "Action" = "操作";
 "Active" = "転送中";
+"Actual size" = "実際のサイズ";
 "Add" = "追加";
 "Add a rule" = "ルールを追加";
 "Add folder" = "フォルダを追加";
@@ -68,9 +71,11 @@
 "Allow" = "許可";
 "Allow Bluetooth" = "Bluetooth を許可";
 "Allow Bluetooth to finish setting up Wi-Fi fallback" = "Wi-Fi のバックアップ設定を完了するには Bluetooth を許可してください";
+"Allow DroidDock to control {app} in System Settings > Privacy & Security > Automation." = "“システム設定”>“プライバシーとセキュリティ”>“オートメーション”で、DroidDockに{app}の制御を許可してください。";
 "Allow Once" = "今回のみ許可";
 "Allow USB debugging on the phone (tap Allow in the dialog), then it will appear as ready." = "スマートフォンで USB デバッグを許可してください（ダイアログで「許可」をタップ）。すると準備完了と表示されます。";
 "Allow a few things" = "いくつか許可してください";
+"Allow a script to open a web page on your phone?" = "スクリプトが電話でWebページを開くことを許可しますか？";
 "Allow a script to ring your phone?" = "スクリプトがスマートフォンを鳴らすことを許可しますか？";
 "Allow a script to send a text message?" = "スクリプトがテキストメッセージを送信することを許可しますか？";
 "Allow a script to send files to your phone?" = "スクリプトがスマートフォンにファイルを送信することを許可しますか？";
@@ -148,6 +153,7 @@
 "Bit rate" = "ビットレート";
 "Bitrate" = "ビットレート";
 "Blank the phone screen" = "スマートフォンの画面を消灯";
+"Blocked" = "ブロック";
 "Blocked an unencrypted connection from {name}, which normally connects securely. Update DroidDock on the phone." = "通常は安全に接続する {name} からの暗号化されていない接続をブロックしました。スマートフォンの DroidDock をアップデートしてください。";
 "Blocked an unencrypted connection from {name}. If this is your phone, use Reset pairing in Settings and pair it again." = "{name} からの暗号化されていない接続をブロックしました。お使いのスマートフォンの場合は、設定の「ペアリングをリセット」を使って、もう一度ペアリングしてください。";
 "Bluetooth" = "Bluetooth";
@@ -173,11 +179,13 @@
 "Call alert" = "着信アラート";
 "Call alerts" = "着信アラート";
 "Call back" = "折り返す";
+"Call history is off" = "通話履歴はオフです";
 "Call via phone" = "スマートフォンで発信";
 "Call {name}" = "{name}に発信";
 "Calling {name}…" = "{name} に発信中…";
 "Calling…" = "発信中…";
 "Calls" = "通話";
+"Calls made and received on your phone appear here." = "電話で発信および着信した通話がここに表示されます。";
 "Calls ring through" = "着信がここに届きます";
 "Camera" = "カメラ";
 "Camera live" = "カメラ配信中";
@@ -300,6 +308,7 @@
 "Copy Number" = "番号をコピー";
 "Copy Package Name" = "パッケージ名をコピー";
 "Copy Serial" = "シリアルをコピー";
+"Copy a still" = "静止画をコピー";
 "Copy code" = "コードをコピー";
 "Copy codes automatically" = "コードを自動でコピー";
 "Copy command" = "コマンドをコピー";
@@ -338,6 +347,7 @@
 "Date Modified" = "変更日";
 "Decline" = "拒否";
 "Decline  Esc" = "拒否  Esc";
+"Declined" = "拒否";
 "Declined on the other device" = "もう一方のデバイスで拒否されました";
 "Default" = "デフォルト";
 "Default uses macOS banners and falls back to DroidDock's own if they are off." = "デフォルトは macOS のバナーを使い、オフの場合は DroidDock 独自のバナーに切り替えます。";
@@ -368,6 +378,8 @@
 "Dismissing a notification here dismisses it on the phone, and the other way round." = "ここで通知を消すと電話でも消え、その逆も同様です。";
 "Display size" = "表示サイズ";
 "Do nothing" = "何もしない";
+"Dock to the left edge" = "左端にドッキング";
+"Dock to the right edge" = "右端にドッキング";
 "Dock your phone" = "スマートフォンをドッキング";
 "Document" = "書類";
 "Don't Allow" = "許可しない";
@@ -376,6 +388,7 @@
 "Downloaded tools (ADB)" = "ダウンロード済みツール (ADB)";
 "Downloading… {p}%" = "ダウンロード中… {p}%";
 "Download…" = "ダウンロード…";
+"Drag it to put a still in another app." = "ドラッグすると、静止画をほかのアプリに入れられます。";
 "Draggable windows" = "ドラッグ可能なウインドウ";
 "DroidDock banner" = "DroidDock バナー";
 "DroidDock closed unexpectedly last time. Settings › Crash reports can show the report in Finder." = "前回 DroidDock が予期せず終了しました。「設定」›「クラッシュレポート」から Finder でレポートを表示できます。";
@@ -419,6 +432,7 @@
 "File not found: {name}" = "ファイルが見つかりません: {name}";
 "Files" = "ファイル";
 "Files & Sharing" = "ファイルと共有";
+"Files from your phone are not accepted automatically on this network. To allow it here, turn \"Accept from my phone automatically\" off and on again in Settings." = "このネットワークでは、電話からのファイルは自動で受け入れられません。ここで許可するには、設定で「自分のスマホからは自動で受け入れる」をオフにしてから、もう一度オンにしてください。";
 "Files moving between your phone and this Mac show up here, with live speed and time left." = "スマートフォンとこの Mac の間でやり取りしているファイルが、現在の速度と残り時間とともにここに表示されます。";
 "Files, photos and mirroring need Wi-Fi. Join the same network as the Mac to get them back." = "ファイル、写真、ミラーリングにはWi-Fiが必要です。Macと同じネットワークに接続すると使えるようになります。";
 "Filter by App" = "アプリで絞り込む";
@@ -481,9 +495,13 @@
 "Hang up" = "電話を切る";
 "Health" = "正常性";
 "Hidden" = "非表示";
+"Hidden now: the screen is being mirrored." = "現在非表示: 画面がミラーリングされています。";
+"Hidden now: the screen is being shared or recorded." = "現在非表示: 画面が共有または収録されています。";
+"Hidden now: this Mac is locked." = "現在非表示: このMacはロックされています。";
 "Hide" = "非表示にする";
 "Hide Dock icon" = "Dock のアイコンを隠す";
 "Hide Widget" = "ウィジェットを隠す";
+"Hide content when locked or mirrored" = "ロック中やミラーリング中は内容を非表示";
 "Hide phone" = "電話を隠す";
 "Hide player" = "プレーヤーを隠す";
 "Hiding the preview shows “New notification” in banners instead of the message." = "プレビューを隠すと、バナーにはメッセージの代わりに「新しい通知」と表示されます。";
@@ -511,6 +529,7 @@
 "Inbox" = "受信トレイ";
 "Include media websites" = "メディアサイトも含める";
 "Include ⌃, ⌥ or ⌘ so it doesn't interfere with typing." = "入力の妨げにならないよう、⌃、⌥、⌘ のいずれかを含めてください。";
+"Incoming" = "着信";
 "Incoming call" = "着信";
 "Incoming call on your phone" = "スマートフォンに着信";
 "Incoming calls show a Mac alert with the caller's name and number — answer or decline it right there, and manage the call without picking up the phone." = "着信すると発信者名と番号を含むアラートが Mac に表示され、その場で応答も拒否もでき、スマートフォンを手に取らずに通話を操作できます。";
@@ -549,6 +568,7 @@
 "Language" = "言語";
 "Large-screen layouts and freeform windows." = "大画面向けのレイアウトとフリーフォームウインドウ。";
 "Large-screen layouts, bigger touch targets." = "大画面向けのレイアウトと、大きめのタッチ領域。";
+"Larger" = "大きく";
 "Latency" = "遅延";
 "Later" = "あとで";
 "Launch at login" = "ログイン時に起動";
@@ -582,6 +602,8 @@
 "Local Network" = "ローカルネットワーク";
 "Lock phone screen" = "スマートフォンの画面をロック";
 "Lock the pairing code" = "ペアリングコードをロック";
+"Locked" = "ロック中";
+"Locked, screen off" = "ロック中、画面オフ";
 "Logs & crash reports" = "ログとクラッシュレポート";
 "Longest edge of the streamed image. The single biggest bandwidth lever — “Phone” sends the device's own resolution." = "配信する映像の長辺です。帯域に最も影響する設定で、「スマートフォン」を選ぶと端末自身の解像度で送信します。";
 "Looking for nearby devices…" = "近くのデバイスを検索中…";
@@ -603,7 +625,7 @@
 "Mac windows need a USB or wireless ADB connection." = "Mac ウインドウには USB またはワイヤレス ADB 接続が必要です。";
 "Mac → Phone" = "Mac → スマートフォン";
 "Makes a new pairing code. Use it if the code was shared or a phone should lose access." = "新しいペアリングコードを作成します。コードが共有された場合や、スマートフォンのアクセスを取り消したい場合に使います。";
-"Makes this Mac appear in the Quick Share sheet of nearby Android, ChromeOS and Windows devices. Every transfer must be accepted here and the code must match. While on, the Mac is visible to everyone nearby." = "この Mac を、近くの Android、ChromeOS、Windows デバイスの Quick Share シートに表示します。すべての転送はここで承認する必要があり、コードの一致も必要です。オンの間、この Mac は近くのすべての人から見えます。";
+"Makes this Mac appear in the Quick Share sheet of nearby Android, ChromeOS and Windows devices. Every transfer must be accepted here and the code must match, unless it comes from your phone and automatic accept is on. While on, the Mac is visible to everyone nearby." = "この Mac を、近くの Android、ChromeOS、Windows デバイスの Quick Share シートに表示します。自分のスマホから届き、自動受け入れがオンの場合を除き、すべての転送はここで承認する必要があり、コードの一致も必要です。オンの間、この Mac は近くのすべての人から見えます。";
 "Makes this Mac appear in the Quick Share sheet on any nearby Android, ChromeOS or Windows device — no DroidDock needed on the sender. Every transfer still has to be accepted here, and the code shown must match the sender's. Off by default: Quick Share's “contacts only” mode needs Google account access this app doesn't have, so while it's on, this Mac is visible to everyone on the network." = "近くの Android、ChromeOS、Windows デバイスの Quick Share シートにこの Mac が表示されるようになります。送信側に DroidDock は不要です。転送は毎回ここで受け入れる必要があり、表示されるコードは送信側と一致していなければなりません。初期状態はオフです。Quick Share の「連絡先のみ」モードにはこのアプリが持たない Google アカウントへのアクセスが必要なため、オンの間はネットワーク上の全員からこの Mac が見えます。";
 "Matches" = "一致";
 "Maximum length" = "最大長";
@@ -636,7 +658,10 @@
 "Mirroring, the second screen and cable features need Android platform tools." = "ミラーリング、セカンドスクリーン、ケーブル機能にはAndroid platform toolsが必要です。";
 "Mirrors a second, virtual Android display instead of the phone's own screen — the phone stays usable. Needs Android 11+ and scrcpy 3.0 or newer." = "スマートフォン自身の画面ではなく、2 つ目の仮想 Android ディスプレイをミラーリングします。スマートフォンはそのまま使えます。Android 11 以降と scrcpy 3.0 以降が必要です。";
 "Mirrors a second, virtual Android display instead of the phone's own screen. The phone stays usable. Needs Android 11+ and scrcpy 3.0 or newer." = "スマートフォン本体の画面ではなく、2 つ目の仮想 Android ディスプレイをミラーリングします。スマートフォンは通常どおり使えます。Android 11 以降と scrcpy 3.0 以降が必要です。";
+"Missed" = "不在着信";
 "Missed call" = "不在着信";
+"Mobile signal: {n} bar of 4" = "モバイル信号: 4本中{n}本";
+"Mobile signal: {n} bars of 4" = "モバイル信号: 4本中{n}本";
 "Model" = "モデル";
 "More" = "その他";
 "More Options in Settings…" = "設定のその他のオプション…";
@@ -682,6 +707,7 @@
 "No ADB device connected" = "ADB デバイスが接続されていません";
 "No ADB device. Opened {name} on your phone instead." = "ADB デバイスがありません。代わりにスマートフォンで {name} を開きました。";
 "No ADB devices found." = "ADB デバイスが見つかりません。";
+"No Safari or Chrome window is open" = "SafariまたはChromeのウインドウが開いていません";
 "No apps found" = "アプリが見つかりません";
 "No apps match." = "一致するアプリはありません。";
 "No apps open" = "開いているアプリはありません";
@@ -692,6 +718,7 @@
 "No crashes recorded." = "クラッシュは記録されていません。";
 "No device connected" = "デバイスが接続されていません";
 "No files to send" = "送信するファイルがありません";
+"No internet" = "インターネット未接続";
 "No match for “{q}”" = "「{q}」に一致なし";
 "No matches" = "該当なし";
 "No matching contacts" = "一致する連絡先なし";
@@ -702,6 +729,7 @@
 "No phone is linked" = "リンクされた電話がありません";
 "No phone linked" = "スマートフォンが未接続";
 "No photos yet" = "まだ写真はありません";
+"No recent calls" = "最近の通話はありません";
 "No results" = "結果なし";
 "No sidebar. Your phone sits in the toolbar and a floating dock takes you anywhere." = "サイドバーなし。電話はツールバーに、フローティングDockでどこへでも移動できます。";
 "No transfers yet" = "まだ転送はありません";
@@ -751,7 +779,9 @@
 "Off – keep in list" = "オフ – リストには残す";
 "Offline" = "オフライン";
 "On" = "オン";
+"On Wi-Fi" = "Wi-Fiに接続中";
 "On a call" = "通話中です";
+"On mobile data ({type})" = "モバイルデータ通信を使用中（{type}）";
 "On the other device, open Quick Share and set it to be visible to everyone or your contacts." = "もう一方のデバイスで Quick Share を開き、全員または連絡先に表示されるよう設定してください。";
 "On the phone open Settings › Developer options › Wireless debugging." = "スマートフォンで「設定」›「開発者向けオプション」›「ワイヤレスデバッグ」を開きます。";
 "On the phone open Wireless debugging › Pair device with pairing code, then type the address and 6-digit code it shows." = "スマートフォンで「ワイヤレスデバッグ」›「ペア設定コードによるデバイスのペア設定」を開き、表示されるアドレスと 6 桁のコードを入力します。";
@@ -786,9 +816,12 @@
 "Open apps on" = "アプリを開く場所";
 "Open apps on this Mac" = "この Mac でアプリを開く";
 "Open at login" = "ログイン時に開く";
+"Open browser tab on phone" = "ブラウザのタブを電話で開く";
 "Open command bar" = "コマンドバーを開く";
 "Open in Contacts" = "連絡先で開く";
 "Open in Mac Window" = "Mac ウインドウで開く";
+"Open link from phone" = "電話からのリンクを開く";
+"Open links from my phone automatically" = "自分の電話からのリンクを自動的に開く";
 "Open menu-bar panel" = "メニューバーパネルを開く";
 "Open messages" = "メッセージを開く";
 "Open on Click…" = "クリック時に開く…";
@@ -801,9 +834,11 @@
 "Open release page" = "リリースページを開く";
 "Open second screen" = "セカンドスクリーンを開く";
 "Open video" = "動画を開く";
+"Open web pages on phone" = "電話でWebページを開く";
 "Open {app} on phone" = "スマートフォンで {app} を開く";
 "Open {name}" = "{name}を開く";
 "Opened on your phone — Wi-Fi is off, so it can't be shown here" = "スマートフォンで開きました。Wi-Fi がオフのため、ここでは表示できません";
+"Opened on your phone: {host}" = "電話で開きました: {host}";
 "Opened phone files" = "開いたスマートフォンのファイル";
 "Opened the release page." = "リリースページを開きました。";
 "Opened {app} in its own window" = "{app} を専用ウインドウで開きました";
@@ -821,6 +856,7 @@
 "Optional. Needed to control your Mac from your phone." = "任意です。スマートフォンから Mac を操作するために必要です。";
 "Optional: adb and scrcpy" = "任意：adb と scrcpy";
 "Options for {app}" = "{app} のオプション";
+"Outgoing" = "発信";
 "Outgoing call" = "発信";
 "PHOTO" = "写真";
 "PIN {pin}" = "PIN {pin}";
@@ -856,6 +892,7 @@
 "Pause" = "一時停止";
 "Pause  Space" = "一時停止  Space";
 "Pause DroidDock" = "DroidDock を一時停止";
+"Pause Mac audio during calls" = "通話中はMacのオーディオを一時停止";
 "Pause Notifications" = "通知を一時停止";
 "Pause Notifications for 1 Hour" = "通知を 1 時間一時停止";
 "Pause USB mirroring while its window is hidden" = "ウインドウが非表示のあいだ USB ミラーリングを一時停止";
@@ -901,6 +938,7 @@
 "Phone panel" = "スマホパネル";
 "Phone panel hidden to fit" = "幅が足りないためスマートフォンパネルを非表示にしました";
 "Phone screen" = "スマートフォンの画面";
+"Phone status" = "電話の状況";
 "Phone storage as a volume" = "スマートフォンのストレージをボリュームとして表示";
 "Phone tabs" = "スマートフォンタブ";
 "Phone volume" = "スマートフォンの音量";
@@ -935,6 +973,7 @@
 "Pop-up" = "ポップアップ";
 "Pop-up shows a floating panel with Answer and Decline. Banner uses a notification banner. Once a call is answered, its controls always appear." = "ポップアップは応答/拒否ボタン付きのフローティングパネルを表示します。バナーは通知バナーを使います。応答後は常に通話コントロールが表示されます。";
 "Port" = "ポート";
+"Port {port} is already in use. Another copy of DroidDock is probably running: quit it, or change the port in Settings." = "ポート{port}はすでに使用されています。DroidDockの別のコピーが実行中の可能性があります。そのコピーを終了するか、設定でポートを変更してください。";
 "Prefer ADB mirroring when available" = "利用可能な場合は ADB ミラーリングを優先";
 "Preset" = "プリセット";
 "Press shortcut…" = "ショートカットを押してください…";
@@ -945,6 +984,7 @@
 "Previous  ⌘←" = "前へ  ⌘←";
 "Priority" = "優先度";
 "Privacy" = "プライバシー";
+"Private number" = "非通知";
 "Project on GitHub" = "GitHub のプロジェクト";
 "Pull everything already on the phone, not just new items going forward" = "今後の新しい項目だけでなく、スマートフォンにすでにある項目もすべて取り込みます";
 "Pull everything already on the phone, not just new items." = "新しい項目だけでなく、スマートフォン内の既存のものをすべて取り込みます。";
@@ -1034,6 +1074,7 @@
 "Ring for calls" = "着信音を鳴らす";
 "Ring my phone" = "スマートフォンを鳴らす";
 "Ring phone" = "スマートフォンを鳴らす";
+"Ringer on" = "着信音オン";
 "Ringing your phone — it stops itself after a minute" = "スマートフォンを鳴らしています — 1 分後に自動で止まります";
 "Ringing your phone. It stops by itself after a minute." = "スマートフォンを鳴らしています。1 分後に自動で止まります。";
 "Rotate the picture" = "画像を回転";
@@ -1154,6 +1195,7 @@
 "Shortcut {keys} is already used by another DroidDock action" = "ショートカット {keys} は DroidDock の別の操作で既に使われています";
 "Shortcut {keys} is taken by another app" = "ショートカット {keys} は別のアプリで使用されています";
 "Shortcuts" = "ショートカット";
+"Show" = "表示";
 "Show Android bars in app windows" = "アプリのウインドウに Android のバーを表示";
 "Show Copy code button" = "「コードをコピー」ボタンを表示";
 "Show Downloads in Finder" = "「ダウンロード」を Finder で表示";
@@ -1201,6 +1243,7 @@
 "Skip" = "スキップ";
 "Skip the screen-share prompt" = "画面共有の確認をスキップ";
 "Slide left to let the desktop show through the window, right for a solid window. Text stays readable at every setting." = "左にスライドすると背後のデスクトップが透け、右にすると不透明になります。どの設定でも文字は読みやすいままです。";
+"Smaller" = "小さく";
 "Software update" = "ソフトウェアアップデート";
 "Solid panels instead of translucent ones. Also follows the macOS accessibility setting." = "半透明ではなく不透明なパネルを使います。macOS のアクセシビリティ設定にも従います。";
 "Something went wrong" = "問題が発生しました";
@@ -1283,6 +1326,7 @@
 "Text sent to phone" = "テキストを電話に送信しました";
 "That Mac app is no longer installed" = "その Mac アプリはインストールされていません";
 "That didn't take. Right-click DroidDock in the Dock › Options › Assign To › None." = "うまくいきませんでした。Dock の DroidDock を右クリックして「オプション」›「割り当て先」›「なし」を選択してください。";
+"That is not a web link" = "これはWebリンクではありません";
 "That lens isn't available" = "そのレンズは利用できません";
 "That notification is gone" = "その通知はすでにありません";
 "That notification is gone — opened {app}" = "その通知はすでにありません。{app} を開きました";
@@ -1293,8 +1337,10 @@
 "The camera window turns to portrait or landscape as you hold the phone. You can also rotate it by hand with R." = "スマートフォンを持つ向きに合わせて、カメラウィンドウが縦向きまたは横向きになります。R キーで手動で回転することもできます。";
 "The current Mac clipboard would be copied to your phone." = "Macの現在のクリップボードがスマートフォンにコピーされます。";
 "The file has been moved or deleted" = "ファイルは移動または削除されています";
+"The front {app} window has no web page" = "最前面の{app}ウインドウにWebページがありません";
 "The in-app mirror needs scrcpy." = "アプリ内ミラーリングには scrcpy が必要です。";
 "The link is slow" = "接続が遅くなっています";
+"The page in your front Safari or Chrome window" = "最前面のSafariまたはChromeウインドウのページ";
 "The phone dials back in by itself. Give it a few seconds, and keep both on the same network." = "電話は自動で再接続します。数秒待ち、両方を同じネットワークに接続したままにしてください。";
 "The phone didn't answer. Check that it's nearby and try again." = "スマートフォンが応答しませんでした。近くにあることを確認して、もう一度お試しください。";
 "The phone finds this Mac again by itself over Bonjour on most networks. If it doesn't, scan the new QR code once." = "ほとんどのネットワークでは、電話が Bonjour でこの Mac を自動的に見つけ直します。見つからない場合は、新しい QR コードを一度スキャンしてください。";
@@ -1323,12 +1369,14 @@
 "This is a system shortcut ({name})." = "これはシステムのショートカット（{name}）です。";
 "This is a test notification. If you can read this, banners work." = "これはテスト通知です。これが読めれば、バナーは動作しています。";
 "This link is not encrypted" = "この接続は暗号化されていません";
+"This network could not be identified, so files from your phone will still ask first." = "このネットワークを識別できなかったため、電話からのファイルは引き続き最初に確認します。";
 "This screen is being rebuilt in native SwiftUI." = "この画面は、ネイティブの SwiftUI で作り直しています。";
 "This window" = "このウインドウ";
 "Thumbnail" = "サムネール";
 "Thumbnails, album art and app icons held in memory." = "メモリ上のサムネール、アルバムアート、Appアイコン。";
 "To Mac" = "Mac へ";
 "To Phone" = "スマートフォンへ";
+"To see recent calls here, open DroidDock on your phone and allow it to read the call log. If that option is missing, update DroidDock on the phone." = "ここで最近の通話を表示するには、電話でDroidDockを開き、通話履歴の読み取りを許可してください。その項目がない場合は、電話のDroidDockをアップデートしてください。";
 "To:" = "宛先:";
 "Today" = "今日";
 "Token" = "トークン";
@@ -1337,6 +1385,7 @@
 "Transfers" = "転送";
 "Transfers in flight" = "進行中の転送";
 "Tries the last wireless address again" = "前回のワイヤレスアドレスで再試行します";
+"Trusts your phone's network address: anything that arrives from that address is saved without asking. Works only on the Wi-Fi network where you turn this on, and only while the phone is linked with encryption." = "お使いの電話のネットワークアドレスを信頼します。そのアドレスから届くものはすべて、確認なしで保存されます。この設定をオンにしたWi-Fiネットワークでのみ、かつ電話が暗号化して接続されている間のみ機能します。";
 "Try Again" = "再試行";
 "Try again" = "再試行";
 "Turn all off everywhere" = "すべてをすべてでオフにする";
@@ -1363,6 +1412,7 @@
 "Unknown track" = "不明な曲";
 "Unlock to show" = "ロック解除して表示";
 "Unlock your phone to see it" = "見るにはスマホのロックを解除してください";
+"Unlocked" = "ロック解除中";
 "Unmount" = "取り出す";
 "Unmute" = "ミュート解除";
 "Unmute Mac banners" = "Mac のバナーをオン";
@@ -1396,6 +1446,7 @@
 "Verifying…" = "検証中…";
 "Version" = "バージョン";
 "Version {v}" = "バージョン {v}";
+"Vibrate only" = "バイブレーションのみ";
 "Video" = "ビデオ";
 "Video bit rate for both Wi-Fi and ADB mirroring. Higher is sharper and uses more Wi-Fi; drop it if the mirror stutters on a busy network." = "Wi-Fi と ADB の両方のミラーリングに使う映像のビットレートです。上げるほど鮮明になり Wi-Fi の帯域も多く使います。混雑したネットワークで映像が途切れる場合は下げてください。";
 "Video codec" = "ビデオコーデック";
@@ -1404,6 +1455,7 @@
 "Virtual display" = "仮想ディスプレイ";
 "Virtual display for desktop mode. “Auto” derives a landscape size from this Mac's screen — a phone left to choose picks its own portrait shape." = "デスクトップモード用の仮想ディスプレイです。「自動」はこの Mac の画面から横長のサイズを割り出します。スマートフォンに任せると、縦長の形を自分で選びます。";
 "Virtual displays need scrcpy 3.0 or newer. Run `brew upgrade scrcpy`, then reopen DroidDock." = "仮想ディスプレイには scrcpy 3.0 以降が必要です。`brew upgrade scrcpy` を実行してから DroidDock を開き直してください。";
+"Voicemail" = "留守番電話";
 "Volume" = "音量";
 "Waiting" = "待機中";
 "Waiting for Bluetooth permission" = "Bluetoothの許可を待っています";
@@ -1426,8 +1478,11 @@
 "What the menu bar shows beside the icon while a phone is linked." = "スマートフォンがリンクされている間、メニューバーのアイコンの横に表示する内容です。";
 "What's playing" = "再生中の内容";
 "When DroidDock shows its own banner, also keep the notification in macOS Notification Center." = "DroidDockが独自のバナーを表示するときも、通知をmacOSの通知センターに残します。";
+"When a call is answered on your phone, Music, Spotify, TV or VLC is paused and resumes afterwards. Other sound, such as a browser video, is turned down instead." = "電話で通話に応答すると、ミュージック、Spotify、TV、VLCは一時停止し、通話後に再開します。ブラウザのビデオなど、その他のサウンドは代わりに音量が下がります。";
 "When clicked" = "クリック時";
 "When you answer from the Mac, the call switches to the phone's speaker." = "Mac から応答すると、通話がスマートフォンのスピーカーに切り替わります。";
+"When you send a web page from your phone it opens in your browser at once. Any app on the phone can send a link this way, so addresses on your own network still ask first. Off: a banner names the site and waits 30 seconds for you to open it. Links never open while this Mac is locked." = "電話からWebページを送信すると、すぐにブラウザで開きます。電話のどのアプリでもこの方法でリンクを送信できるため、自分のネットワーク内のアドレスについては引き続き確認が表示されます。オフの場合: バナーにサイト名が表示され、開く操作を30秒間待ちます。このMacがロックされている間は、リンクが開くことはありません。";
+"When you send a web page from your phone it opens in your browser at once. Off: a banner names the site and waits 30 seconds for you to open it. Links never open while this Mac is locked." = "電話からWebページを送信すると、すぐにブラウザで開きます。オフの場合: バナーにサイト名が表示され、開く操作を30秒間待ちます。このMacがロックされている間は、リンクが開くことはありません。";
 "Where a click opens an app. Hold Option to do the other one." = "クリックしたときにアプリをどこで開くか。Option キーを押しながらで動作が入れ替わります。";
 "Where clicking an app opens it" = "クリックしたアプリを開く場所";
 "Where it appears" = "表示場所";
@@ -1435,6 +1490,7 @@
 "Which layout Android serves on a virtual display. “Phone” keeps the device's own density, which is how this behaved before the setting existed." = "仮想ディスプレイで Android が使うレイアウトです。「スマートフォン」は端末本来の密度を保ちます。この設定ができる前はこの動作でした。";
 "Which layout Android serves on the virtual display. Takes effect the next time you start desktop mode or open an app on this Mac." = "仮想ディスプレイで Android が使用するレイアウトです。次回デスクトップモードを開始したとき、またはこの Mac でアプリを開いたときに有効になります。";
 "Which mirror the Mirror tab's primary button launches. Wi-Fi needs no ADB; the others need scrcpy." = "「ミラーリング」タブの主ボタンで起動するミラーリングです。Wi-Fi に ADB は不要で、それ以外には scrcpy が必要です。";
+"While this Mac is locked or its screen is mirrored, banners show only the app's name. Screen sharing and recording cannot always be detected, so that part is best effort. The full text stays in DroidDock's Notifications list." = "このMacがロックされているか画面がミラーリングされている間、バナーにはアプリ名のみが表示されます。画面の共有と収録は常に検出できるとは限らないため、この部分は可能な範囲での対応となります。全文はDroidDockの通知リストに残ります。";
 "Wi-Fi" = "Wi-Fi";
 "Wi-Fi + USB" = "Wi-Fi + USB";
 "Wi-Fi available, switch now" = "Wi-Fi が使えます。今すぐ切り替え";
@@ -1474,7 +1530,7 @@
 "Your phone is connected over Bluetooth. This comes back when Wi-Fi does." = "スマートフォンは Bluetooth で接続されています。Wi-Fi が戻ると使えるようになります。";
 "Your phone is streaming in its own window. Move it, resize it, or pin it on top." = "スマートフォンが専用ウインドウで配信中です。移動、サイズ変更、最前面への固定ができます。";
 "Your phone isn't connected" = "スマホが接続されていません";
-"Your phone on the left, five tabs along the top." = "左にスマホ、上に5つのタブ。";
+"Your phone on the left, six tabs along the top." = "左にスマホ、上に6つのタブ。";
 "Your phone will be disconnected and must scan the new QR code to pair again." = "スマートフォンの接続が解除されます。再度ペアリングするには、新しい QR コードをスキャンしてください。";
 "Your phone's camera is streaming in its own window. Flip front/back from there." = "スマートフォンのカメラが専用ウインドウで配信中です。フロントと背面の切り替えはそのウインドウで行えます。";
 "Zoom" = "ズーム";
@@ -1522,6 +1578,7 @@
 "{done} of {total}" = "{done} / {total}";
 "{done} of {total} photos" = "{done} / {total} 枚";
 "{done} received" = "{done} 受信";
+"{free} free of {total}" = "{total}中{free}が空き";
 "{h} h {m} min" = "{h} 時間 {m} 分";
 "{m} min {s} s" = "{m} 分 {s} 秒";
 "{name} (not connected)" = "{name}(未接続)";
@@ -1559,6 +1616,7 @@
 "{peer} wants to send you {n} files" = "{peer} が {n} 件のファイルを送信しようとしています";
 "{peer} wants to send {n} file" = "{peer} が {n} 個のファイルを送信しようとしています";
 "{peer} wants to send {n} files" = "{peer} が {n} 個のファイルを送信しようとしています";
+"{size} free" = "空き{size}";
 "{size} total" = "合計 {size}";
 "{time} left" = "残り {time}";
 "⌘Q only closes the windows. DroidDock keeps running in the menu bar, with the phone link and Quick Share still on. Choose Quit DroidDock in its menu to stop everything." = "⌘Q はウインドウを閉じるだけです。DroidDock はメニューバーで動き続け、スマートフォンとの接続と Quick Share も有効なままです。すべて停止するには、メニューの「DroidDock を終了」を選んでください。";

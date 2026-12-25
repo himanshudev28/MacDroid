@@ -168,6 +168,10 @@ pub const COMMANDS: &[&str] = &[
     "link_prefer",
     "tls_status",
     "tls_allow_plain",
+    "net_changed",
+    "phone_lock_state",
+    "phone_open_url",
+    "phone_call_log",
 ];
 
 /// The old Tauri `generate_handler![...]` list, verbatim (last path segment).
@@ -336,6 +340,10 @@ const NEW_COMMANDS: &[&str] = &[
     "link_prefer",
     "tls_status",
     "tls_allow_plain",
+    "net_changed",
+    "phone_lock_state",
+    "phone_open_url",
+    "phone_call_log",
 ];
 
 /// Run one command. `body` is the raw payload of `dd_core_invoke_bytes`.
@@ -845,6 +853,25 @@ pub async fn dispatch(
         }
         // Mac-local pacing hint from the host: is any window / the menu-bar
         // panel / the widget visible? Not forwarded to the phone.
+        "net_changed" => {
+            let reason: Option<String> = arg!(args, "reason");
+            crate::commands::net_changed(app, reason.as_deref());
+            Ok(Value::Null)
+        }
+        "phone_lock_state" => {
+            let s0 = app.state::<crate::ws_server::SharedState>();
+            val(crate::ws_server::phone_lock(s0.inner()).await)
+        }
+        // Continue browsing, Mac -> phone: `{url, title?}`.
+        "phone_open_url" => {
+            let s0 = app.state::<crate::ws_server::SharedState>();
+            res(crate::open_url::phone_open_url(s0.inner(), arg!(args, "url"), arg!(args, "title")).await)
+        }
+        // One page of the phone's call history: `{before?, limit?}` -> `{items, more}`.
+        "phone_call_log" => {
+            let s0 = app.state::<crate::ws_server::SharedState>();
+            res(crate::call_log::phone_call_log(s0.inner(), arg!(args, "before"), arg!(args, "limit")).await)
+        }
         "app_set_active" => {
             let active: bool = arg!(args, "active");
             crate::pacing::set_active(active);

@@ -11,8 +11,8 @@ enum GroupedShell {
         Fold(id: "files", title: "Files", items: [.files, .photos]),
         Fold(id: "phone", title: "Phone", items: [.apps, .mirror, .camera, .media, .clipboard, .contacts, .devices]),
     ]
-    /// The collapsed rail: every destination in the expanded sidebar's order.
-    static let railOrder: [Destination] = [.dashboard] + tiles + folds.flatMap(\.items) + [.settings]
+    /// The collapsed rail's groups: the header (Home), the tiles, then each fold.
+    static let railGroups: [[Destination]] = [[.dashboard], tiles] + folds.map(\.items)
 
     struct Fold: Identifiable {
         let id: String
@@ -60,49 +60,13 @@ struct GroupedSidebar: View {
     }
 
     var body: some View {
-        @Bindable var m = model
-        List(selection: Binding(get: { m.selection }, set: { v in if let v { select(v) } })) {
-            if collapsed {
-                // One flat section: headers and gaps would push the last icons (Settings) off a short window.
-                Section {
-                    ForEach(GroupedShell.railOrder) { d in RailIcon(destination: d, badge: badge(d)).tag(d) }
-                }
-            } else {
-                Section {
-                    if showHeader {
-                        GroupedPhoneHeader().tag(Destination.dashboard)
-                    } else {
-                        Label(Destination.dashboard.title, systemImage: Destination.dashboard.symbol)
-                            .tag(Destination.dashboard).help(Destination.dashboard.helpText)
-                    }
-                }
-                Section {
-                    // Not a tagged row: the tiles are their own selection, so the list never draws a second highlight.
-                    GroupedGlanceGrid(selection: model.selection, onSelect: select)
-                        .listRowInsets(EdgeInsets(top: DD.Space.xs, leading: 0, bottom: DD.Space.xs, trailing: 0))
-                        .listRowBackground(Color.clear)
-                        .listRowSeparator(.hidden)
-                }
-                ForEach(GroupedShell.folds) { fold in
-                    Section(isExpanded: expandedBinding(fold)) {
-                        ForEach(fold.items) { d in
-                            Label(d.title, systemImage: d.symbol).tag(d).help(d.helpText)
-                        }
-                    } header: {
-                        GroupedFoldHeader(fold: fold, isExpanded: expanded[fold.id] ?? true)
-                    }
-                }
-                Section {
-                    Label(Destination.settings.title, systemImage: Destination.settings.symbol)
-                        .tag(Destination.settings).help(Destination.settings.helpText)
-                }
-            }
+        Group {
+            if collapsed { SidebarRail(groups: GroupedShell.railGroups) { EmptyView() } } else { list }
         }
-        .listStyle(.sidebar)
-        // The rail can't hold the system toggle (it spills into the toolbar's `»` menu). The modifier only works on the
-        // sidebar column's content, not on the split view or detail. The rail's own button and ⌃⌘S replace it.
-        .toolbar(removing: collapsed ? .sidebarToggle : nil)
-        .environment(\.sidebarRowSize, collapsed ? .small : .medium)
+        // Ours instead (`SidebarToggleItem`). The modifier only works on the sidebar column's content, not on the split
+        // view or detail.
+        .toolbar(removing: .sidebarToggle)
+        .toolbar { SidebarToggleItem(layout: .grouped, host: .sidebar) }
         // A destination inside a folded group (⌘5, Go menu, a card action) would select an invisible row: open its group.
         .onChange(of: model.selection, initial: true) { _, d in
             guard let fold = GroupedShell.folds.first(where: { $0.items.contains(d) }), expanded[fold.id] == false else { return }
@@ -111,6 +75,50 @@ struct GroupedSidebar: View {
         .navigationSplitViewColumnWidth(min: collapsed ? LayoutMetrics.railWidth : LayoutMetrics.phoneMin,
                                         ideal: collapsed ? LayoutMetrics.railWidth : LayoutMetrics.phoneIdeal,
                                         max: collapsed ? LayoutMetrics.railWidth : LayoutMetrics.phoneMax)
+    }
+
+    private var list: some View {
+        @Bindable var m = model
+        return List(selection: Binding(get: { m.selection }, set: { v in if let v { select(v) } })) {
+            Section {
+                if showHeader {
+                    GroupedPhoneHeader().tag(Destination.dashboard)
+                } else {
+                    Label(Destination.dashboard.title, systemImage: Destination.dashboard.symbol)
+                        .tag(Destination.dashboard).help(Destination.dashboard.helpText)
+                }
+            }
+            Section {
+                // Not a tagged row: the tiles are their own selection, so the list never draws a second highlight.
+                GroupedGlanceGrid(selection: model.selection, onSelect: select)
+                    .listRowInsets(EdgeInsets(top: DD.Space.xs, leading: 0, bottom: DD.Space.xs, trailing: 0))
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+            }
+            ForEach(GroupedShell.folds) { fold in
+                Section(isExpanded: expandedBinding(fold)) {
+                    ForEach(fold.items) { d in row(d) }
+                } header: {
+                    GroupedFoldHeader(fold: fold, isExpanded: expanded[fold.id] ?? true)
+                }
+            }
+            Section { row(.settings) }
+        }
+        .listStyle(.sidebar)
+        .environment(\.sidebarRowSize, .medium)
+    }
+
+    @ViewBuilder private func row(_ d: Destination) -> some View {
+        if d == .mirror || d == .camera {
+            HStack(spacing: DD.Space.xs) {
+                Label(d.title, systemImage: d.symbol)
+                Spacer(minLength: 0)
+                MirrorLiveDot(size: 7, only: d)
+            }
+            .tag(d).help(d.helpText)
+        } else {
+            Label(d.title, systemImage: d.symbol).tag(d).help(d.helpText)
+        }
     }
 
     private func expandedBinding(_ fold: GroupedShell.Fold) -> Binding<Bool> {
@@ -122,14 +130,6 @@ struct GroupedSidebar: View {
         guard expanded[fold.id] != v else { return }
         expanded[fold.id] = v
         UserDefaults.standard.set(v, forKey: fold.defaultsKey)
-    }
-
-    private func badge(_ d: Destination) -> Int {
-        switch d {
-        case .notifications: model.notifications.count
-        case .transfers: model.activeTransferCount
-        default: 0
-        }
     }
 }
 
@@ -163,7 +163,10 @@ private struct GroupedPhoneHeader: View {
         HStack(spacing: DD.Space.sm + 2) {
             thumbnail
             VStack(alignment: .leading, spacing: 1) {
-                Text(title).font(DD.Font.headline).lineLimit(1).truncationMode(.middle)
+                HStack(spacing: DD.Space.xs) {
+                    Text(title).font(DD.Font.headline).lineLimit(1).truncationMode(.middle)
+                    if phase == .linked { PhoneLockGlyph(lock: model.lockGlyph).foregroundStyle(.secondary) }
+                }
                 status.font(DD.Font.caption).foregroundStyle(.secondary).lineLimit(1)
                     .id(phase).ddTransition(.ddRise)
             }
@@ -328,7 +331,7 @@ private struct GroupedGlanceTile: View {
         // display cycle until AppKit throws (the 3.7.0 crash; see PhoneTabsExtrasBar).
         .background { background }
         .onHover { hovering = $0 }
-        .ddAnimation(Motion.hover, value: hovering)
+        .ddHover(hovering)
         // No implicit animation on `isSelected`: the Go menu's ⌘0–⌘7 changes selection without a pointer transaction and
         // must stay instant. Clicks animate through `withDDPointerAnimation` at the call site.
         .onChange(of: count ?? 0) { old, new in if new > old { bumps += 1 } }
@@ -433,20 +436,11 @@ struct GroupedDetail: View {
 
     var body: some View {
         ScreenView(destination: model.selection)
+            // The rail has no phone header to hide, so the button would do nothing there: shown only when expanded.
+            .trailingToolbarItem(shown: !collapsed) { PhonePanelToggle(layout: .grouped, effective: false) }
             .inlineTitle(model.selection.title, subtitle: model.shellSubtitle)
             .toolbar {
-                RailToggleItem(layout: .grouped, collapsed: collapsed)
-                // The rail has no phone header to hide, so the toggle would do nothing there: shown only when expanded.
-                ToolbarItem(placement: .primaryAction) {
-                    if !collapsed {
-                        Toggle(isOn: Binding(get: { !chrome.isPhoneHidden(.grouped) }, set: { chrome.setPhoneHidden(.grouped, !$0) })) {
-                            Image(systemName: "iphone")
-                        }
-                        .toggleStyle(.button)
-                        .help("\(tr("Phone panel"))  ⌥⌘S")
-                        .accessibilityLabel(tr("Phone panel"))
-                    }
-                }
+                SidebarToggleItem(layout: .grouped, host: .detail)
             }
     }
 }

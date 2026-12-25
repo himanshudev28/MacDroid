@@ -27,6 +27,8 @@ const P2M_ANY: &[&str] = &[
     "hello", "notification", "notification-removed", "reply-result", "notif-open-result", "call", "call-action-result",
     "media", "device-info", "sms-changed", "ring", "health", "health-fix", "sms-threads",
     "sms-messages", "sms-send", "ping", "pong", "mac-brightness-set", "pause", "resume", "link-mode", "link-prefer",
+    // Tiny and worth having on Bluetooth too: the phone's lock / screen state.
+    "lock-state",
 ];
 
 const M2P_ANY: &[&str] = &[
@@ -113,6 +115,29 @@ mod tests {
         }
         for a in ["mouse_move", "mouse_click", "mouse_scroll", ""] {
             assert_eq!(c(json!({"type":"remote","action":a}), Dir::PhoneToMac), Class::Wifi, "{a}");
+        }
+    }
+
+    /// Parity with the phone (`TransportClass.kt`): `lock-state` is tiny and
+    /// goes over whichever link is up, Bluetooth included. If it were Wi-Fi
+    /// class here the Mac would drop it from a phone linked over Bluetooth.
+    #[test]
+    fn lock_state_is_any_class_from_the_phone() {
+        assert!(P2M_ANY.contains(&"lock-state"));
+        assert_eq!(c(json!({"type": "lock-state", "locked": true, "screenOn": false}), Dir::PhoneToMac), Class::Any);
+        assert_eq!(c(json!({"type": "lock-state", "locked": false}), Dir::PhoneToMac), Class::Any);
+        // The Mac never sends it, so that direction stays Wi-Fi class (unknown).
+        assert!(!M2P_ANY.contains(&"lock-state"));
+        assert_eq!(c(json!({"type": "lock-state", "locked": true}), Dir::MacToPhone), Class::Wifi);
+    }
+
+    /// The new messages of this batch stay Wi-Fi class in both directions: the
+    /// phone drops Wi-Fi-class messages that arrive over Bluetooth.
+    #[test]
+    fn open_url_and_call_log_are_wifi_class() {
+        for ty in ["open-url", "call-log"] {
+            assert_eq!(c(json!({"type": ty}), Dir::PhoneToMac), Class::Wifi, "{ty}");
+            assert_eq!(c(json!({"type": ty}), Dir::MacToPhone), Class::Wifi, "{ty}");
         }
     }
 

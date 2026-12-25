@@ -122,6 +122,26 @@ final class DDStartMirroringCommand: NSScriptCommand {
     }
 }
 
+/// `open on phone "https://…"`: Continue browsing, Mac to phone. Asks first (the host is named); the core checks the
+/// link again (http or https only, a real host).
+@objc(DDOpenOnPhoneCommand)
+final class DDOpenOnPhoneCommand: NSScriptCommand {
+    override func performDefaultImplementation() -> Any? {
+        let raw = ((directParameter as? String) ?? (directParameter as? URL)?.absoluteString ?? "")
+        MainActor.assumeIsolated {
+            let url = ContinueBrowsing.typedURL(raw)
+            let host = url.flatMap { URLComponents(string: $0)?.host } ?? raw
+            ScriptRunner.run(self, guarded: url == nil ? nil : .openOnPhone(host: host)) {
+                guard let url else { throw ScriptError(tr("That is not a web link")) }
+                try ScriptRunner.requireLink()
+                try await Core.shared.phoneOpenUrl(url)
+                return nil
+            }
+        }
+        return nil
+    }
+}
+
 @objc(DDShowCommandBarCommand)
 final class DDShowCommandBarCommand: NSScriptCommand {
     override func performDefaultImplementation() -> Any? {

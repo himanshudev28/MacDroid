@@ -158,7 +158,7 @@ fn browser_titles_enabled(app: &AppHandle) -> bool {
 /// busy *because of the phone*. Reporting that back as "your Mac is playing
 /// something" would be a feedback loop dressed up as a fact, so the signal is
 /// dropped to "unknown" and callers fall back to what AppleScript says.
-fn audio_active(app: &AppHandle) -> Option<bool> {
+pub(crate) fn audio_active(app: &AppHandle) -> Option<bool> {
     if crate::audio::streaming(app) {
         return None;
     }
@@ -242,7 +242,7 @@ end tell"#;
 
 /// Players in priority order: a real player beats that same service's web tab,
 /// because it carries an artist and an authoritative play state.
-const PLAYERS: &[&str] = &["Music", "Spotify", "TV"];
+pub(crate) const PLAYERS: &[&str] = &["Music", "Spotify", "TV"];
 
 /// Probed in order; the first with a tab on [`MEDIA_HOSTS`] wins. Safari is last
 /// because it is on every Mac and so is the most likely to be open with
@@ -259,7 +259,7 @@ const BROWSERS: &[&str] = &[
 /// Wrap a script as an AppleScript string literal, ready for `run script`.
 /// AppleScript's literals take the same `\"`, `\\`, `\n`, `\r` and `\t` escapes
 /// C does, so a multi-line probe collapses to one line safely.
-fn as_literal(src: &str) -> String {
+pub(crate) fn as_literal(src: &str) -> String {
     let mut out = String::with_capacity(src.len() + 16);
     out.push('"');
     for ch in src.chars() {
@@ -451,7 +451,7 @@ fn parse_browser_line(line: &str) -> Option<NowPlaying> {
 
 /// Bundle identifiers of the players, same order as [`PLAYERS`] plus VLC last.
 /// Matched on bundle id, never on `localizedName` (Music is "Musik" on a German Mac).
-const PLAYER_BUNDLES: &[&str] = &["com.apple.Music", "com.spotify.client", "com.apple.TV", "org.videolan.vlc"];
+pub(crate) const PLAYER_BUNDLES: &[&str] = &["com.apple.Music", "com.spotify.client", "com.apple.TV", "org.videolan.vlc"];
 
 /// Bundle identifiers of the browsers in [`BROWSERS`].
 const BROWSER_BUNDLES: &[&str] = &[
@@ -467,7 +467,7 @@ const BROWSER_BUNDLES: &[&str] = &[
 /// `NSWorkspace` (no fork). `None` when it can't be asked, in which case callers
 /// behave as before and run the script.
 #[cfg(target_os = "macos")]
-fn running_app_names() -> Option<std::collections::HashSet<String>> {
+pub(crate) fn running_app_names() -> Option<std::collections::HashSet<String>> {
     use objc2_app_kit::NSWorkspace;
     // This runs on a tokio worker thread that has no autorelease pool.
     objc2::rc::autoreleasepool(|_| {
@@ -481,12 +481,12 @@ fn running_app_names() -> Option<std::collections::HashSet<String>> {
 }
 
 #[cfg(not(target_os = "macos"))]
-fn running_app_names() -> Option<std::collections::HashSet<String>> {
+pub(crate) fn running_app_names() -> Option<std::collections::HashSet<String>> {
     None
 }
 
 /// Is any of `candidates` running? Unknown counts as yes (run the script).
-fn any_running(running: &Option<std::collections::HashSet<String>>, candidates: &[&str]) -> bool {
+pub(crate) fn any_running(running: &Option<std::collections::HashSet<String>>, candidates: &[&str]) -> bool {
     match running {
         None => true,
         Some(set) => candidates.iter().any(|c| set.contains(*c)),
@@ -497,7 +497,7 @@ fn any_running(running: &Option<std::collections::HashSet<String>>, candidates: 
 static OSASCRIPT_FORKS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
 #[cfg(target_os = "macos")]
-async fn osascript(script: &str) -> String {
+pub(crate) async fn osascript(script: &str) -> String {
     let n = OSASCRIPT_FORKS.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
     if std::env::var_os("DD_TRACE_FORKS").is_some() {
         eprintln!("[fork] osascript #{n}");
@@ -520,7 +520,7 @@ async fn osascript(script: &str) -> String {
 }
 
 #[cfg(not(target_os = "macos"))]
-async fn osascript(_script: &str) -> String {
+pub(crate) async fn osascript(_script: &str) -> String {
     String::new()
 }
 

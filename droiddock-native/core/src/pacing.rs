@@ -60,6 +60,28 @@ pub async fn settings_changed() {
     SETTINGS_CHANGED.notified().await
 }
 
+static NET_CHANGED: Notify = Notify::const_new();
+static NET_GEN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// The host saw the network change or the Mac wake from sleep (`net_changed`).
+/// Wakes every loop parked on [`net_changed`]: the mDNS / Quick Share adverts
+/// re-read the interface list, and the link probe tests the socket at once.
+pub fn poke_net() {
+    NET_GEN.fetch_add(1, Ordering::Relaxed);
+    NET_CHANGED.notify_waiters();
+}
+
+/// Resolves on the next [`poke_net`].
+pub async fn net_changed() {
+    NET_CHANGED.notified().await
+}
+
+/// Bumped by every [`poke_net`]. A loop that was busy (not parked) when the
+/// poke fired compares this against the value it last saw, so it cannot miss one.
+pub fn net_generation() -> u64 {
+    NET_GEN.load(Ordering::Relaxed)
+}
+
 pub fn poke_pause() {
     PAUSE_CHANGED.notify_one();
 }
@@ -142,6 +164,13 @@ mod tests {
             b.fail();
         }
         assert_eq!(b.delay(), S(300));
+    }
+
+    #[test]
+    fn a_net_poke_bumps_the_generation() {
+        let before = net_generation();
+        poke_net();
+        assert!(net_generation() > before);
     }
 
     #[test]

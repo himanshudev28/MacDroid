@@ -8,25 +8,53 @@ final class MirrorPanel: NSPanel {
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { false }
 
-    /// ⌘+ / ⌘− / ⌘0 (iPhone Mirroring's Larger / Smaller / Actual Size). Handled here, so they win only while this window
-    /// is key (⌘0 is Go › Dashboard elsewhere) and never reach the phone: command keys are not forwarded as text.
-    /// Returns whether it acted; when it didn't (full screen), the key falls through to the menu (⌘0 = Go › Dashboard).
-    var onSizeKey: ((MirrorWindowController.SizeStep) -> Bool)?
+    /// A left press that began in this window (title strip, bezel or picture): the controller watches it to learn when
+    /// a window drag ends.
+    var onLeftMouseDown: (() -> Void)?
 
+    override func sendEvent(_ event: NSEvent) {
+        if event.type == .leftMouseDown { onLeftMouseDown?() }
+        super.sendEvent(event)
+    }
+
+    /// The mirror's shortcuts (`MirrorCommand`): ⌘+ / ⌘− / ⌘0 (iPhone Mirroring's Larger / Smaller / Actual Size), the
+    /// phone's Back / Home / Recents, stills, docking. Handled here, so they win only while this window is key (⌘0 is
+    /// Go › Dashboard elsewhere) and never reach the phone: command keys are not forwarded as text. A command that does
+    /// not apply right now (full screen, camera) is not consumed: the key falls through to the menus.
     override func performKeyEquivalent(with e: NSEvent) -> Bool {
-        let mods = e.modifierFlags.intersection(.deviceIndependentFlagsMask).subtracting([.shift, .numericPad, .function, .capsLock])
-        if mods == .command, let c = e.charactersIgnoringModifiers {
-            switch c {
-            case "=", "+": if MainActor.assumeIsolated({ MirrorSession.shared.zoomKey(1) }) { return true }; if onSizeKey?(.larger) == true { return true }
-            case "-", "_": if MainActor.assumeIsolated({ MirrorSession.shared.zoomKey(-1) }) { return true }; if onSizeKey?(.smaller) == true { return true }
-            case "0": if onSizeKey?(.actual) == true { return true }
+        if let c = MirrorCommand.match(e) {
             // Keyboard route to end the session even with the capsule hidden (closing the window stops the stream).
-            case "w": performClose(nil); return true
-            default: break
+            if c == .stop { performClose(nil); return true }
+            // A held key repeats only where that is meant (⌘+ / ⌘− keep stepping); elsewhere it would save a burst of
+            // stills or flip a toggle back and forth.
+            let held = e.isARepeat && c != .larger && c != .smaller
+            let acted = MainActor.assumeIsolated { () -> Bool in
+                let s = MirrorSession.shared
+                if held { return s.isAvailable(c) }
+                switch c {
+                // On a camera with a zoom range ⌘+ / ⌘− zoom the picture; otherwise they size the window.
+                case .larger: return s.zoomKey(1) || s.run(c)
+                case .smaller: return s.zoomKey(-1) || s.run(c)
+                // ⌘R is Recents on the screen; on the camera, where there are none, it rotates (as plain R does).
+                case .recents: return s.run(c) || s.run(.rotate)
+                default: return s.run(c)
+                }
             }
+            if acted { return true }
         }
         return super.performKeyEquivalent(with: e)
     }
+}
+
+/// Screen edges the pop-out is docked to. A docked window stays flush with its edges when its size changes (⌘+ / ⌘−,
+/// rotation) and when the screen does; dragging it away undocks it.
+struct MirrorDock: OptionSet {
+    let rawValue: Int
+    static let left = MirrorDock(rawValue: 1)
+    static let right = MirrorDock(rawValue: 2)
+    static let top = MirrorDock(rawValue: 4)
+    static let bottom = MirrorDock(rawValue: 8)
+    static let sides: MirrorDock = [.left, .right]
 }
 
 /// The pop-out's frame around the phone screen. Nothing is drawn over the picture: the window buttons and the phone name
@@ -59,6 +87,15 @@ final class MirrorWindowController: NSObject, NSWindowDelegate {
     /// Phone screen aspect (width:height) the window keeps while resizing.
     private var aspect = CGSize(width: 9, height: 19.5)
     private static let autosaveName = "DroidDockMirror"
+    private static let dockKey = "droiddock.mirrorDock"
+    /// Edges the window is docked to; remembered with the window's frame.
+    private(set) var dock = MirrorDock(rawValue: UserDefaults.standard.integer(forKey: MirrorWindowController.dockKey)) {
+        didSet { if dock != oldValue { UserDefaults.standard.set(dock.rawValue, forKey: Self.dockKey) } }
+    }
+    private var dragWatch: Task<Void, Never>?
+    /// The window moved while a press that began in it was still down: the user is dragging it.
+    private var movedWhilePressed = false
+    private var screenObserver: NSObjectProtocol?
 
     init(session: MirrorSession) { self.session = session }
 
@@ -81,7 +118,7 @@ final class MirrorWindowController: NSObject, NSWindowDelegate {
         p.backgroundColor = NSColor(white: 0.075, alpha: 1)
         p.contentMinSize = Self.minContent(for: a)
         p.delegate = self
-        p.onSizeKey = { [weak self] in self?.step($0) ?? false }
+        p.onLeftMouseDown = { [weak self] in self?.watchPress() }
         let root = MirrorStage(inWindow: false, chrome: chrome)
             .environment(AppModel.shared)
             .ddAppearance(AppearanceSettings.shared)
@@ -96,8 +133,13 @@ final class MirrorWindowController: NSObject, NSWindowDelegate {
             refit(p, to: a)
             if !NSScreen.screens.contains(where: { $0.visibleFrame.intersects(p.frame) }) { p.center() }
             setVideoSize(videoSize(ofContent: p.contentRect(forFrameRect: p.frame).size), animate: false)
-        } else { p.center() }
+        } else { dock = []; p.center() }
         p.setFrameAutosaveName(Self.autosaveName)
+        // The Dock or the menu bar changed size, or a display came or went: a docked window follows its edge.
+        screenObserver = NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification,
+                                                                object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.redock() }
+        }
 
         let b = MirrorBarPanel(chrome: chrome)
         b.collectionBehavior = [.fullScreenAuxiliary, .ignoresCycle]
@@ -168,10 +210,88 @@ final class MirrorWindowController: NSObject, NSWindowDelegate {
     }
 
     func windowDidResize(_ notification: Notification) { if let panel { bar?.place(under: panel) } }
-    /// The capsule follows the window as its child; re-place only when the screen-edge fallback flips (no per-tick jitter).
+    /// The capsule follows the window as its child; re-place only when a screen-edge fallback flips (no per-tick jitter).
     func windowDidMove(_ notification: Notification) {
-        if let panel, let bar, bar.needsTuck(under: panel) != bar.isTucked { bar.place(under: panel) }
+        if let panel, let bar, bar.needsPlacing(under: panel) { bar.place(under: panel) }
+        // Our own frame changes (`pendingVideo`) are not the user's drag, even with the button down.
+        if dragWatch != nil, pendingVideo == nil { movedWhilePressed = true }
     }
+
+    // MARK: Docking to a screen edge
+
+    /// AppKit has no "drag ended" for a window, and the mouse-up of a window drag never reaches the app. So: a press
+    /// that begins in this window is followed until the button comes up; if the window moved meanwhile, that was a drag,
+    /// and it ends in a snap to a close screen edge, or in letting go of the dock. Only presses that began here count:
+    /// the button state is global, and the user may be clicking in another app while this window re-fits itself.
+    private func watchPress() {
+        guard dragWatch == nil else { return }
+        movedWhilePressed = false
+        dragWatch = Task { [weak self] in
+            repeat {
+                try? await Task.sleep(for: .milliseconds(40))
+                if Task.isCancelled { return }
+            } while NSEvent.pressedMouseButtons & 1 != 0
+            guard let self else { return }
+            self.dragWatch = nil
+            if self.movedWhilePressed { self.dragEnded() }
+        }
+    }
+
+    private func dragEnded() {
+        guard let panel, canResize, let vis = (panel.screen ?? NSScreen.main)?.visibleFrame else { return }
+        var f = panel.frame
+        let reach = Motion.MirrorWindow.snapDistance
+        var edges: MirrorDock = []
+        if abs(f.minX - vis.minX) <= reach { edges.insert(.left) } else if abs(f.maxX - vis.maxX) <= reach { edges.insert(.right) }
+        if abs(f.maxY - vis.maxY) <= reach { edges.insert(.top) }
+        else if abs(f.minY - (vis.minY + MirrorBarPanel.reserve)) <= reach { edges.insert(.bottom) }
+        dock = edges
+        guard !edges.isEmpty else { return }
+        f.origin = anchored(f, in: vis)
+        move(to: f, video: nil, animate: true)
+    }
+
+    /// `f` moved flush against the docked edges of `vis` (the other axis is left alone).
+    private func anchored(_ f: NSRect, in vis: NSRect) -> NSPoint {
+        var o = f.origin
+        if dock.contains(.left) { o.x = vis.minX } else if dock.contains(.right) { o.x = vis.maxX - f.width }
+        // Bottom: room is left under the window for the capsule, so it never has to tuck over the picture's gesture edge.
+        if dock.contains(.top) { o.y = vis.maxY - f.height } else if dock.contains(.bottom) { o.y = vis.minY + MirrorBarPanel.reserve }
+        return NSPoint(x: o.x.rounded(), y: o.y.rounded())
+    }
+
+    /// ⌃⌘← / ⌃⌘→ and the More menu: dock to that side; again on the same side lets go and centres the window.
+    func toggleDock(_ side: MirrorDock) {
+        guard let panel, canResize, let vis = (panel.screen ?? NSScreen.main)?.visibleFrame else { return }
+        var f = panel.frame
+        let release = dock.contains(side)
+        dock.subtract(.sides)
+        if release { f.origin.x = (vis.midX - f.width / 2).rounded() } else { dock.formUnion(side.intersection(.sides)) }
+        f.origin.y = min(max(f.origin.y, vis.minY + MirrorBarPanel.reserve), vis.maxY - f.height)
+        f.origin = anchored(f, in: vis)
+        move(to: f, video: nil, animate: true)
+    }
+
+    /// The screen changed under a docked window: back to its edges, without animation. The new screen can also be
+    /// smaller than the window (the Dock moved from the side to the bottom, a lower resolution): anchoring alone would
+    /// then push the far side, title bar included, off screen. So a window that no longer fits is re-fitted first
+    /// (same aspect, same clamps as every other resize), and the axis no edge holds is kept on screen.
+    private func redock() {
+        guard let panel, canResize, !dock.isEmpty, pendingVideo == nil,
+              let vis = (panel.screen ?? NSScreen.main)?.visibleFrame else { return }
+        var f = panel.frame
+        if f.width > vis.width || f.height > vis.height - MirrorBarPanel.reserve {
+            setVideoSize(videoSize(ofContent: panel.contentLayoutRect.size), animate: false)
+            return
+        }
+        f.origin.x = min(max(f.origin.x, vis.minX), vis.maxX - f.width)
+        f.origin.y = min(max(f.origin.y, vis.minY + MirrorBarPanel.reserve), vis.maxY - f.height)
+        f.origin = anchored(f, in: vis)
+        move(to: f, video: nil, animate: false)
+    }
+
+    /// False in full screen, where the system owns the frame.
+    var canResize: Bool { panel.map { !$0.styleMask.contains(.fullScreen) } ?? false }
     func windowDidChangeScreen(_ notification: Notification) { if let panel { bar?.place(under: panel) } }
     func windowWillMiniaturize(_ notification: Notification) { detachBar() }
     func windowDidDeminiaturize(_ notification: Notification) { attachBar() }
@@ -197,7 +317,7 @@ final class MirrorWindowController: NSObject, NSWindowDelegate {
     }
 
     @discardableResult
-    private func step(_ s: SizeStep) -> Bool {
+    func step(_ s: SizeStep) -> Bool {
         guard let panel, !panel.styleMask.contains(.fullScreen) else { return false }
         // Held ⌘± repeats while the frame is still animating: step from where it is going, not from the in-flight frame.
         let cur = pendingVideo ?? videoSize(ofContent: panel.contentLayoutRect.size)
@@ -243,8 +363,17 @@ final class MirrorWindowController: NSObject, NSWindowDelegate {
             f.origin.x = min(max(f.origin.x, screen.minX), screen.maxX - f.width)
             // Leave room under the window for the capsule, so it never has to tuck over the picture's gesture edge.
             f.origin.y = min(max(f.origin.y, screen.minY + MirrorBarPanel.reserve), screen.maxY - f.height)
+            // Docked: the window grows and shrinks from its edge, not from its centre.
+            f.origin = anchored(f, in: screen)
         }
-        let video = CGSize(width: w.rounded(), height: h.rounded())
+        move(to: f, video: CGSize(width: w.rounded(), height: h.rounded()), animate: animate)
+    }
+
+    /// Moves / resizes the window. Animated through the window's animator: asynchronous (never
+    /// `setFrame(animate: true)`, which runs a blocking loop on the main thread and stalls input). Reduce Motion:
+    /// instant. `video`: the picture size a resize is heading to; a plain move (docking) keeps the size and passes nil.
+    private func move(to f: NSRect, video: CGSize?, animate: Bool) {
+        guard let panel else { return }
         guard f != panel.frame else { pendingVideo = nil; return }
         if !animate || Motion.systemReduceMotion {
             pendingVideo = nil
@@ -252,7 +381,7 @@ final class MirrorWindowController: NSObject, NSWindowDelegate {
             bar?.place(under: panel)
             return
         }
-        pendingVideo = video
+        pendingVideo = video ?? videoSize(ofContent: panel.contentRect(forFrameRect: f).size)
         animationGeneration += 1
         let gen = animationGeneration
         NSAnimationContext.runAnimationGroup { ctx in
@@ -320,11 +449,14 @@ final class MirrorWindowController: NSObject, NSWindowDelegate {
     func windowWillClose(_ notification: Notification) {
         let notify = !closing
         chrome.stop()
+        dragWatch?.cancel(); dragWatch = nil
+        if let screenObserver { NotificationCenter.default.removeObserver(screenObserver) }
+        screenObserver = nil
         detachBar()
         bar?.close()
         bar = nil
         panel?.delegate = nil
-        panel?.onSizeKey = nil
+        panel?.onLeftMouseDown = nil
         panel?.contentView = nil
         panel = nil
         session?.popoutClosed(notify: notify)

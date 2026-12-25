@@ -18,6 +18,8 @@ extension Motion {
         static let leaveGrace: Duration = .milliseconds(600)
         /// One ⌘+ / ⌘− step.
         static let sizeStep: CGFloat = 1.10
+        /// A window let go of this close to a screen edge docks to it.
+        static let snapDistance: CGFloat = 18
         /// Idle alpha of the traffic lights: present (so the window still reads as a window) but quiet.
         static let idleButtonAlpha: CGFloat = 0
     }
@@ -33,6 +35,11 @@ final class MirrorChrome {
     private var overWindow = false
     private var overBar = false
     private var holds = 0
+
+    /// The capsule's still button: where it is in the capsule panel's content (top-left origin), reported by the
+    /// button, and whether the pointer is holding it down (`MirrorBarPanel` handles its press, click and drag-out).
+    @ObservationIgnored var stillButtonFrame = CGRect.zero
+    var stillPressed = false
 
     @ObservationIgnored private var hideTask: Task<Void, Never>?
     @ObservationIgnored weak var window: NSWindow?
@@ -164,16 +171,74 @@ final class MirrorBarPanel: NSPanel {
     static let height: CGFloat = 64
     /// Gap between the window's bottom edge and the capsule.
     static let gap: CGFloat = 2
-    /// Wide enough for the longest capsule (camera + audio + pin) even under a narrow window.
-    static let minWidth: CGFloat = 512
+    /// Wide enough for the longest capsule (camera + audio + pin + More) even under a narrow window.
+    static let minWidth: CGFloat = 548
     /// Top of the panel that is only shadow room (the capsule starts below it).
     static let shadowRoom: CGFloat = 14
     /// Space the capsule needs under the window's bottom edge (gap + capsule + its shadow). Window sizing reserves it.
     static let reserve: CGFloat = height - shadowRoom + gap
     /// True while the screen had no room below and the capsule sits inside the window's bottom edge.
     private(set) var isTucked = false
+    /// True while the capsule was pushed sideways to stay on screen (a narrow window at a left or right screen edge).
+    private(set) var isShifted = false
+    private weak var chrome: MirrorChrome?
+    /// A press on the still button in flight: where it began (window coordinates), the frame taken then with its
+    /// drag-out in preparation (nil before the first picture), and whether the pointer has left the click threshold.
+    private var stillPress: (start: NSPoint, drag: MirrorStillPress?, left: Bool)?
+
+    /// The still button's pointer handling. It is done here, on the real AppKit events (a drag session needs the
+    /// mouse-dragged event itself), before the capsule's SwiftUI content sees them: mouse up inside the button is a
+    /// click (save a still), a drag past the threshold carries the still out of the window.
+    override func sendEvent(_ e: NSEvent) {
+        if trackStillButton(e) { return }
+        super.sendEvent(e)
+    }
+
+    private func trackStillButton(_ e: NSEvent) -> Bool {
+        // A press the drag session took over never gets its mouse-up here: forget it before it eats the next press.
+        if stillPress?.drag?.began == true { stillPress = nil }
+        switch e.type {
+        case .leftMouseDown:
+            guard let chrome, chrome.revealed, let content = contentView, !chrome.stillButtonFrame.isEmpty else { return false }
+            // The button reports its frame in SwiftUI's global space: the hosting view's, origin at the top left.
+            var p = content.convert(e.locationInWindow, from: nil)
+            if !content.isFlipped { p.y = content.bounds.height - p.y }
+            guard chrome.stillButtonFrame.contains(p) else { return false }
+            // The frame is taken now (a click saves what the user saw) and made ready to be dragged out in the
+            // background, so neither the click nor the drag waits on the encoder in a mouse event.
+            let still = MirrorSession.shared.currentStill()
+            stillPress = (e.locationInWindow, still.map { MirrorStillPress(view: content, event: e, still: $0) }, false)
+            chrome.stillPressed = true
+            return true
+        case .leftMouseDragged:
+            guard var press = stillPress else { return false }
+            guard press.drag?.dragged(e) ?? MirrorDragThreshold.passed(from: press.start, to: e.locationInWindow) else { return true }
+            // Past the threshold it is a drag, not a click, even while the still is not ready to leave yet (the press
+            // keeps trying on every drag event). Once the system's drag session owns the mouse, its mouse-up never arrives.
+            press.left = true
+            stillPress = press.drag?.began == true ? nil : press
+            chrome?.stillPressed = false
+            return true
+        case .leftMouseUp:
+            guard let press = stillPress else { return false }
+            stillPress = nil
+            chrome?.stillPressed = false
+            if !press.left, !MirrorDragThreshold.passed(from: press.start, to: e.locationInWindow) {
+                #if DEBUG || DD_BENCH
+                if MirrorStillDrag.dryRun { MirrorStillDrag.debugTrace.append("click") }
+                #endif
+                MirrorSession.shared.screenshot(press.drag?.still)
+                MirrorSurfaceView.refocus()
+            }
+            press.drag?.ended()
+            return true
+        default:
+            return false
+        }
+    }
 
     init(chrome: MirrorChrome) {
+        self.chrome = chrome
         super.init(contentRect: NSRect(x: 0, y: 0, width: Self.minWidth, height: Self.height),
                    styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         isOpaque = false
@@ -198,12 +263,30 @@ final class MirrorBarPanel: NSPanel {
         return parent.frame.minY - Self.reserve < vis.minY
     }
 
+    /// Centred under `parent`, kept on its screen: the capsule is wider than a portrait phone window, so at a left or
+    /// right screen edge (a docked window) it slides inwards instead of losing its first or last buttons off screen.
+    private func originX(under parent: NSWindow, width w: CGFloat) -> (x: CGFloat, shifted: Bool) {
+        let centred = (parent.frame.midX - w / 2).rounded()
+        guard let vis = (parent.screen ?? NSScreen.main)?.visibleFrame, vis.width >= w else { return (centred, false) }
+        let x = min(max(centred, vis.minX), vis.maxX - w)
+        return (x, x != centred)
+    }
+
+    /// The capsule's place is stale after a move: a screen-edge fallback (tuck, sideways shift) changed or still applies.
+    func needsPlacing(under parent: NSWindow) -> Bool {
+        if needsTuck(under: parent) != isTucked { return true }
+        let x = originX(under: parent, width: max(Self.minWidth, parent.frame.width))
+        return x.shifted || isShifted
+    }
+
     func place(under parent: NSWindow) {
         let pf = parent.frame
         let w = max(Self.minWidth, pf.width)
         isTucked = needsTuck(under: parent)
         let y = isTucked ? pf.minY + MirrorFrame.side + 4 : pf.minY - Self.height - Self.gap + Self.shadowRoom
-        setFrame(NSRect(x: (pf.midX - w / 2).rounded(), y: y.rounded(), width: w, height: Self.height), display: false)
+        let x = originX(under: parent, width: w)
+        isShifted = x.shifted
+        setFrame(NSRect(x: x.x, y: y.rounded(), width: w, height: Self.height), display: false)
     }
 }
 

@@ -15,7 +15,7 @@ extension Core {
     /// New pairing token (and a new QR): the paired phone is disconnected and must scan again. Needs a core with `pairing_reset`.
     func pairingReset() async throws { try await invoke("pairing_reset") }
     func wifiStatus() async throws -> WifiStatus { try await invoke("wifi_status") }
-    func pauseSet(until: Double?) async throws -> DroidConfig { try await invoke("pause_set", ["until": until.map { Int64($0.rounded()) } as Any]) }
+    func pauseSet(until: Double?) async throws -> DroidConfig { try await invoke("pause_set", ["until": until.map { $0.rounded().clampedInt64 } as Any]) }
     func widgetSet(show: Bool) async throws { try await invoke("widget_set", ["show": show]) }
     func automationOpenUrl(_ url: String) async throws { try await invoke("automation_open_url", ["url": url]) }
 
@@ -65,8 +65,8 @@ extension Core {
     func smsMessagesPage(threadId: Int, before: SmsMessage? = nil, after: SmsMessage? = nil,
                          around: Int? = nil, limit: Int? = nil) async throws -> SmsMessagePage {
         var a: [String: Any] = ["threadId": threadId]
-        if let before { a["before"] = [Int64(before.date), Int64(before.id)] }
-        if let after { a["after"] = [Int64(after.date), Int64(after.id)] }
+        if let before { a["before"] = [before.date.clampedInt64, Int64(before.id)] }
+        if let after { a["after"] = [after.date.clampedInt64, Int64(after.id)] }
         if let around { a["around"] = around }
         if let limit { a["limit"] = limit }
         return try await invoke("sms_messages_page", a)
@@ -87,7 +87,7 @@ extension Core {
     func healthCheck() async throws -> [HealthItem] { try await invoke("health_check") }
     func toolVersions() async throws -> ToolVersions { try await invoke("tool_versions") }
     func healthFix(id: String) async throws -> String { try await invoke("health_fix", ["id": id]) }
-    func mediaCmd(_ cmd: String, value: Double = 0) async throws { try await invoke("media_cmd", ["cmd": cmd, "value": Int64(value.rounded())]) }   // the core takes an i64; a fractional JSON number is rejected
+    func mediaCmd(_ cmd: String, value: Double = 0) async throws { try await invoke("media_cmd", ["cmd": cmd, "value": value.rounded().clampedInt64]) }   // the core takes an i64; a fractional JSON number is rejected
     func mediaState() async throws -> MediaState? { try await invoke("media_state") }
 
     // MARK: Wallpaper / apps
@@ -170,7 +170,7 @@ extension Core {
     func adbScreenshot(serial: String) async throws -> String { try await invoke("adb_screenshot", ["serial": serial]) }
     func adbVolumeGet() async throws -> Volume { try await invoke("adb_volume_get") }
     func adbVolumeSet(level: Double, currentLevel: Double) async throws -> String {
-        try await invoke("adb_volume_set", ["level": Int64(level.rounded()), "currentLevel": Int64(currentLevel.rounded())])
+        try await invoke("adb_volume_set", ["level": level.rounded().clampedInt64, "currentLevel": currentLevel.rounded().clampedInt64])
     }
     func adbCallEnd() async throws { try await invoke("adb_call_end") }
     func adbCallSpeaker() async throws { try await invoke("adb_call_speaker") }
@@ -291,4 +291,45 @@ extension Core {
     func tlsStatus() async throws -> TlsStatus { try await invoke("tls_status") }
     /// Lets a blocked older phone connect without encryption again (removes it from the core's TLS-only list).
     func tlsAllowPlain(deviceId: String) async throws { try await invoke("tls_allow_plain", ["deviceId": deviceId]) }
+}
+
+// MARK: - Phone lock state, network changes
+/// `phone-lock` event / `phone_lock_state`: the phone's lock screen, as it last reported it (phone cap `lockstate`).
+struct PhoneLockState: Codable, Sendable, Equatable {
+    /// The keyguard is showing: the phone must be unlocked before it can be used.
+    var locked: Bool
+    /// The display is on; nil when the phone did not say.
+    var screenOn: Bool?
+}
+extension Core {
+    /// Nil when no phone is linked or it has not reported a lock state (an older phone app).
+    func phoneLockState() async throws -> PhoneLockState? { try await invoke("phone_lock_state") }
+    /// Tell the core the network path changed (`"path"`) or the Mac woke (`"wake"`); see `CoreNetWatch`.
+    func netChanged(reason: String) async throws { try await invoke("net_changed", ["reason": reason]) }
+}
+
+// MARK: - Continue browsing, call history
+// Event: `open-url {url, host, title?}` (a link the phone sent; already checked by the core).
+/// A web link from the phone, as the core passed it on.
+struct IncomingLink: Codable, Sendable, Equatable {
+    var url: String
+    /// The host to show the user (lower-cased ASCII, from the core).
+    var host: String
+    var title: String?
+}
+extension Core {
+    /// Opens a web page on the phone (phone cap `openurl`). The core checks the link first: http or https, a real
+    /// host, at most 2048 bytes. Throws with a sentence to show when the phone is too old or not linked.
+    func phoneOpenUrl(_ url: String, title: String? = nil) async throws {
+        var a: [String: Any] = ["url": url]
+        if let title, !title.isEmpty { a["title"] = title }
+        try await invoke("phone_open_url", a)
+    }
+    /// One page of the phone's call history, newest first (phone cap `calllog`). `before` is the date (ms) of the
+    /// oldest entry already loaded. Throws "unsupported" without the cap and "permission" if it was revoked.
+    func phoneCallLog(before: Double? = nil, limit: Int = 50) async throws -> CallLogPage {
+        var a: [String: Any] = ["limit": limit]
+        if let before { a["before"] = before.clampedInt64 }
+        return try await invoke("phone_call_log", a)
+    }
 }

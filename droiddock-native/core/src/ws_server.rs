@@ -125,6 +125,9 @@ struct WsLink {
     tls: bool,
     /// The peer was loopback: the phone reached us through `adb reverse` (the USB link).
     usb: bool,
+    /// Where the authenticated socket came from. Quick Share auto-accept compares
+    /// a sender's address against this (see `phone_lan_ip`).
+    peer_ip: std::net::IpAddr,
 }
 
 /// A WS peer on loopback is the USB link (`adb reverse` makes the phone's connection arrive from
@@ -154,8 +157,64 @@ struct PhoneHandle {
     /// `None` for older phones, and until a Wi-Fi hello has been seen. Display
     /// and support reports only; never a gate.
     app_version: Option<String>,
+    /// Last `lock-state` the phone reported (cap `lockstate`); `None` until it does.
+    lock: Option<PhoneLock>,
     ws: Option<WsLink>,
     ble: Option<BleLinkTx>,
+}
+
+/// The phone's lock screen state, as it last reported it (`lock-state`).
+#[derive(Serialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct PhoneLock {
+    /// The keyguard is showing: the phone needs unlocking before it can be used.
+    pub locked: bool,
+    /// The display is on. `None` when the phone did not say.
+    pub screen_on: Option<bool>,
+}
+
+/// Parse a `lock-state` message. `locked` must be a real boolean: anything else
+/// is "not reported" rather than a guess.
+fn parse_lock_state(raw: &Value) -> Option<PhoneLock> {
+    Some(PhoneLock {
+        locked: raw.get("locked")?.as_bool()?,
+        screen_on: raw.get("screenOn").and_then(Value::as_bool),
+    })
+}
+
+/// The connected phone's lock state, if it reported one on this session.
+pub async fn phone_lock(state: &SharedState) -> Option<PhoneLock> {
+    state.phone.lock().await.as_ref().and_then(|p| p.lock)
+}
+
+/// The LAN address the paired phone can be *trusted* to be at right now: the
+/// peer address of its Wi-Fi socket, and only while that socket is one to rely
+/// on. Quick Share auto-accept saves files from this address without asking, so
+/// every doubt reads as "unknown":
+///
+/// - the socket must run inside pinned TLS. A plain (or older sealed) link is
+///   accepted from a phone the user allowed without encryption; its address is
+///   good enough to talk to, not to skip a consent prompt on;
+/// - it must be the live transport (not a Wi-Fi socket parked behind Bluetooth);
+/// - it must not be stalled: a socket that stopped answering may belong to a
+///   phone that has left, and its address may be someone else's by now;
+/// - the USB link arrives from loopback and says nothing about the LAN.
+fn trusted_lan_ip(p: &PhoneHandle, ws_primary: bool, stalled: bool) -> Option<std::net::IpAddr> {
+    let w = p.ws.as_ref()?;
+    lan_ip_is_trusted(transport_of(p, ws_primary), w.tls, w.usb, stalled).then_some(w.peer_ip)
+}
+
+/// The rule of [`trusted_lan_ip`] on plain values. `transport` is the live
+/// transport (`transport_of`): `"wifi"`, `"usb"`, `"ble"` or none.
+fn lan_ip_is_trusted(transport: Option<&str>, tls: bool, usb: bool, stalled: bool) -> bool {
+    transport == Some("wifi") && tls && !usb && !stalled
+}
+
+/// See [`trusted_lan_ip`]. `stalled` is the link-quality verdict
+/// (`LinkQuality::is_stalled`), passed in so the rule stays testable.
+pub async fn phone_lan_ip(state: &SharedState, stalled: bool) -> Option<std::net::IpAddr> {
+    let ws_primary = state.ws_primary.load(Ordering::Relaxed);
+    state.phone.lock().await.as_ref().and_then(|p| trusted_lan_ip(p, ws_primary, stalled))
 }
 
 /// `hello.appVersion`, if present and plausible. Anything else (absent, not a
@@ -784,6 +843,9 @@ fn emit_status(
         crate::audio::on_disconnect(app);
         // Never leave the Mac with a stuck mouse button.
         crate::mac_remote::release_all();
+        // A call the Mac can no longer follow: a volume turned down for it goes
+        // back up, a player paused for it is forgotten.
+        crate::call_audio::on_disconnect();
     } else if name_changed {
         crate::statusbar::refresh_title(app);
     }
@@ -797,39 +859,38 @@ fn emit_event(app: &AppHandle, channel: &str, payload: &Value) {
 }
 
 pub async fn run(app: AppHandle, state: SharedState, port: u16) {
-    let mut listener = None;
-    for _ in 0..10 {
+    // Never give up on the port. This used to return after 10 tries (5 s), which
+    // left an app that could not accept a phone until it was relaunched, even
+    // though the usual holder (the previous copy still quitting, an update
+    // relaunch) frees the port moments later. The task is aborted by the
+    // supervisor on a port change, so the loop cannot outlive its port.
+    let mut tries: u32 = 0;
+    let listener = loop {
         match TcpListener::bind(("0.0.0.0", port)).await {
-            Ok(l) => {
-                listener = Some(l);
-                break;
+            Ok(l) => break l,
+            Err(e) => {
+                tries += 1;
+                if tries == BIND_FAST_TRIES {
+                    // Losing the port is almost always a second copy of DroidDock still
+                    // running — /Applications and a dev build, say. Staying quiet
+                    // left an app that looked completely healthy but could never accept
+                    // a phone, with the only clue on a stderr nobody reads.
+                    eprintln!("ws_server: failed to bind 0.0.0.0:{port} after {tries} tries ({e}); still retrying");
+                    LISTENING.store(false, Ordering::Relaxed);
+                    emit_event(
+                        &app,
+                        "wifi-event",
+                        &port_in_use_event(port),
+                    );
+                }
+                tokio::time::sleep(bind_retry_delay(tries)).await;
             }
-            Err(_) => tokio::time::sleep(Duration::from_millis(500)).await,
-        }
-    }
-    let listener = match listener {
-        Some(l) => l,
-        None => {
-            // Losing the port is almost always a second copy of DroidDock still
-            // running — /Applications and a dev build, say. Returning quietly
-            // left an app that looked completely healthy but could never accept
-            // a phone, with the only clue on a stderr nobody reads.
-            eprintln!("ws_server: failed to bind 0.0.0.0:{port} after 10 retries");
-            LISTENING.store(false, Ordering::Relaxed);
-            emit_event(
-                &app,
-                "wifi-event",
-                &json!({
-                    "kind": "bad",
-                    "text": format!(
-                        "Port {port} is already in use — another copy of DroidDock is probably \
-                         running. Quit it and restart, or change the port in Settings."
-                    ),
-                }),
-            );
-            return;
         }
     };
+    if tries >= BIND_FAST_TRIES {
+        // The port came free after the warning: the pairing card is valid again.
+        let _ = app.emit("pairing-changed", json!({}));
+    }
     eprintln!("[ws] listening on 0.0.0.0:{port}");
     LISTENING.store(true, Ordering::Relaxed);
     loop {
@@ -854,6 +915,35 @@ pub async fn run(app: AppHandle, state: SharedState, port: u16) {
             }
         }
     }
+}
+
+/// The "port in use" warning. `action` lets the host show it where the user
+/// will see it (it used to be an untagged event no view read); `key` + `params`
+/// make it translatable. Withdrawn by the `pairing-changed` that follows a
+/// successful bind.
+fn port_in_use_event(port: u16) -> Value {
+    json!({
+        "kind": "bad",
+        "action": "port-in-use",
+        "key": "Port {port} is already in use. Another copy of DroidDock is probably running: quit it, or change the port in Settings.",
+        "params": { "port": port.to_string() },
+        "text": format!(
+            "Port {port} is already in use. Another copy of DroidDock is probably running: quit it, or change the port in Settings."
+        ),
+    })
+}
+
+/// Quick bind attempts (500 ms apart) before the "port in use" warning is shown.
+const BIND_FAST_TRIES: u32 = 10;
+
+/// Delay before bind attempt `tries + 1`: 500 ms for the first ten, then doubling
+/// from 2 s up to 30 s, forever.
+fn bind_retry_delay(tries: u32) -> Duration {
+    if tries < BIND_FAST_TRIES {
+        return Duration::from_millis(500);
+    }
+    let shift = (tries - BIND_FAST_TRIES).min(4);
+    Duration::from_secs((2u64 << shift).min(30))
 }
 
 /// Bytes (upgrade request included) an unauthenticated socket may deliver to the
@@ -1200,6 +1290,7 @@ async fn handle_connection(app: AppHandle, state: SharedState, stream: TcpStream
                         up_since_ms: now_ms(),
                         tls: secure,
                         usb: is_usb_peer(peer_ip),
+                        peer_ip,
                     };
                     my_link_id = Some(link.id);
                     let Some(reg) = register_link(
@@ -1334,7 +1425,19 @@ async fn register_link(
                 }
             }
         } else {
-            let mut h = PhoneHandle { name: name.clone(), device_id: device_id.clone(), caps: caps.clone(), app_version: None, ws: None, ble: None };
+            // Another phone takes over: everything still waiting on the old one
+            // fails now, before the new link exists, for the reason above. (Its
+            // own cleanup is skipped too.) Otherwise a pull waiting for chunks
+            // from the dead socket would hang until the app restarts.
+            if phone.is_some() {
+                state.transfers.abort_all().await;
+                fail_link_requests(state, LinkKind::Ws).await;
+                fail_link_requests(state, LinkKind::Ble).await;
+                state.last_caps.lock().await.clear();
+                state.link_caps.lock().await.clear();
+                state.ws_primary.store(false, Ordering::Relaxed);
+            }
+            let mut h = PhoneHandle { name: name.clone(), device_id: device_id.clone(), caps: caps.clone(), app_version: None, lock: None, ws: None, ble: None };
             match link {
                 NewLink::Ws(l, _) => h.ws = Some(l),
                 NewLink::Ble(b) => h.ble = Some(b),
@@ -1349,13 +1452,13 @@ async fn register_link(
         if let Some(b) = prev.ble {
             b.conn.kill();
         }
-        // The evicted connection's own cleanup skips abort_all (its handle is
-        // no longer the registered one), so any transfer still waiting on
-        // chunks from the dead socket must be failed HERE — otherwise a
-        // reconnect mid-pull leaves that pull's command hanging until app
-        // restart. The new connection has no transfers yet, so this only ever
-        // kills the old socket's orphans.
-        state.transfers.abort_all().await;
+        // To everything else this is one phone leaving and another arriving:
+        // say so before the new one is announced. Going straight from one
+        // "connected" to the next left the old phone's call history, call and
+        // media on screen under the new phone's name, and its call still
+        // quieting the Mac.
+        state.connected.send_replace(false);
+        emit_status(app, false, None, Vec::new(), None);
     }
     for k in old_kills {
         let _ = k.send(());
@@ -1396,8 +1499,10 @@ async fn finish_register(app: &AppHandle, state: &SharedState, reg: &Registered,
     }
     if reg.fresh {
         // Wakes every loop parked in `await_connected`, so the first
-        // clipboard poll / link ping / media push happens now.
-        let _ = state.connected.send(true);
+        // clipboard poll / link ping / media push happens now. (`send_replace`:
+        // plain `send` drops the value when nobody happens to be parked, and a
+        // loop about to park would then sleep through this session.)
+        state.connected.send_replace(true);
         emit_status(app, true, Some(reg.name.clone()), reg.caps.clone(), transport);
         // Phone reconnected after a pause → clear the pause and resume ADB
         // reconnect scanning, matching wifi.js's `statusCb`.
@@ -1502,7 +1607,7 @@ async fn unregister_link(app: &AppHandle, state: &SharedState, kind: LinkKind, i
     if last {
         // Sends the background loops back to sleep. Set before `abort_all` so
         // nothing starts fresh per-tick work on the way down.
-        let _ = state.connected.send(false);
+        state.connected.send_replace(false);
         state.ws_primary.store(false, Ordering::Relaxed);
         state.last_caps.lock().await.clear();
         state.link_caps.lock().await.clear();
@@ -1717,6 +1822,8 @@ async fn route_text(app: &AppHandle, state: &SharedState, raw: Value, origin: Li
         // (`key: call-${Date.now()}` — unique per ring, so two calls make two
         // NOTIFS-panel cards instead of collapsing into one).
         "call" => {
+            // Pause or duck what the Mac is playing while the call is live.
+            crate::call_audio::on_call(app, &raw);
             if raw.get("state").and_then(Value::as_str) == Some("ringing") {
                 let mut m = raw.clone();
                 if let Value::Object(map) = &mut m {
@@ -1743,11 +1850,38 @@ async fn route_text(app: &AppHandle, state: &SharedState, raw: Value, origin: Li
             emit_event(app, "media", &merged)
         }
 
-        // Device info (battery/model/etc) — forwarded verbatim.
+        // Device info (battery/model/etc) — forwarded as it came, except that
+        // the status extras (signal, network, storage, ringer) are checked
+        // first: see `phone_status`.
         "device-info" => {
+            let info = crate::phone_status::sanitize(&raw);
             // Drives the menu-bar title and the low-battery alert.
-            crate::statusbar::on_device_info(app, &raw);
-            emit_event(app, "device-info", &raw)
+            crate::statusbar::on_device_info(app, &info);
+            emit_event(app, "device-info", &info)
+        }
+
+        // Continue browsing, phone -> Mac (cap `openurl`). Checked and handed
+        // to the host, which asks before opening anything.
+        "open-url" => crate::open_url::on_incoming(app, &raw),
+
+        // Lock screen state (cap `lockstate`): kept for late readers and forwarded.
+        // A malformed one is ignored rather than shown as "unlocked".
+        "lock-state" => {
+            if let Some(lock) = parse_lock_state(&raw) {
+                let changed = {
+                    let mut g = state.phone.lock().await;
+                    match g.as_mut() {
+                        Some(p) if p.lock != Some(lock) => {
+                            p.lock = Some(lock);
+                            true
+                        }
+                        _ => false,
+                    }
+                };
+                if changed {
+                    let _ = app.emit("phone-lock", lock);
+                }
+            }
         }
 
         // SMS content changed on the phone — bare ping, UI refetches.
@@ -2137,8 +2271,19 @@ pub fn feature_caps(app: &AppHandle) -> Vec<String> {
     }
     // BLE fallback: this build understands the transport, `mid` and `link-mode`.
     caps.push("ble".to_string());
+    // This build shows the phone's lock state: the phone only sends `lock-state`
+    // (on connect and on every lock / unlock) to a Mac that says so.
+    caps.push(CAP_LOCK_STATE.to_string());
+    // This build honours `clipboard {sensitive:true}`: the text goes on the
+    // pasteboard marked concealed, so clipboard managers skip it.
+    caps.push(crate::clipboard::CAP_SENSITIVE.to_string());
+    // Continue browsing: this build shows a prompt for `open-url` from the phone.
+    caps.push(crate::open_url::CAP.to_string());
     caps
 }
+
+/// Mac -> phone cap: `lock-state` messages are understood.
+pub const CAP_LOCK_STATE: &str = "lockstate";
 
 /// Re-advertise capabilities to an already-connected phone after a settings
 /// change, as `{"type":"caps","caps":[…]}`.
@@ -2218,6 +2363,170 @@ mod tests {
     }
 
     use super::*;
+
+    /// Phone B says hello while phone A is linked: the host must see A leave
+    /// before B arrives, or it keeps A's call history (and call) under B's name.
+    #[tokio::test]
+    async fn another_phone_taking_over_is_announced_as_a_disconnect_first() {
+        let (app, events) = crate::host::testing::recording_app();
+        app.manage(LastPhoneName::default());
+        app.manage(crate::statusbar::StatusState::default());
+        app.manage(crate::audio::AudioState::default());
+        let state = SharedState::default();
+
+        let link = || {
+            let (outbox, rx) = mpsc::channel(4);
+            let (kill, killed) = oneshot::channel();
+            let peer_ip = "192.168.1.20".parse().unwrap();
+            let ws = WsLink { id: next_link_id(), key: None, frame_key: None, outbox, kill: Some(kill), up_since_ms: 0, tls: true, usb: false, peer_ip };
+            (NewLink::Ws(ws, vec![]), killed, rx)
+        };
+        // Both report the same name, as two phones of one model do.
+        let hello = |id: &str, link| register_link(&app, &state, "Pixel 8".into(), Some(id.into()), vec!["calllog".into()], link, None);
+        let announce = |reg: &Registered| emit_status(&app, true, Some(reg.name.clone()), reg.caps.clone(), Some("wifi"));
+        let seen = || -> Vec<bool> { events.all("wifi-status").iter().map(|v| v["connected"].as_bool().unwrap()).collect() };
+
+        let (a, mut a_killed, _a_rx) = link();
+        let reg = hello("phone-a", a).await.unwrap();
+        assert!(reg.fresh);
+        state.connected.send_replace(true);
+        announce(&reg);
+        assert_eq!(seen(), [true]);
+        assert!(*state.connected.borrow());
+
+        // A request to A that A will never answer now.
+        let (tx, waiting) = oneshot::channel();
+        state.pending.add(7, ("call-log".into(), tx)).await;
+        state.pending_link.lock().await.insert(7, LinkKind::Ws);
+
+        // A reconnecting on a new socket is the same phone: no disconnect.
+        let (a2, mut a2_killed, _a2_rx) = link();
+        let reg = hello("phone-a", a2).await.unwrap();
+        announce(&reg);
+        assert!(a_killed.try_recv().is_ok(), "the old socket is closed");
+        assert_eq!(seen(), [true]);
+        assert_eq!(waiting.await.unwrap()[LINK_CLOSED_KEY], json!(true));
+
+        let (tx, waiting) = oneshot::channel();
+        state.pending.add(8, ("call-log".into(), tx)).await;
+        state.pending_link.lock().await.insert(8, LinkKind::Ws);
+
+        // B: a different phone.
+        let (b, mut b_killed, _b_rx) = link();
+        let reg = hello("phone-b", b).await.unwrap();
+        assert!(reg.fresh);
+        assert_eq!(seen(), [true, false], "A is gone before B is announced");
+        assert!(a2_killed.try_recv().is_ok(), "A's socket is closed");
+        assert!(!*state.connected.borrow(), "the background loops see the gap too");
+        assert_eq!(waiting.await.unwrap()[LINK_CLOSED_KEY], json!(true), "A's request fails now, not after its timeout");
+        announce(&reg);
+        assert_eq!(seen(), [true, false, true]);
+
+        // B stays: the old connection's own cleanup must not touch it.
+        assert!(b_killed.try_recv().is_err());
+        assert_eq!(state.phone.lock().await.as_ref().unwrap().device_id.as_deref(), Some("phone-b"));
+    }
+
+    #[test]
+    fn lock_state_needs_a_real_boolean() {
+        assert_eq!(
+            parse_lock_state(&json!({ "type": "lock-state", "locked": true, "screenOn": false })),
+            Some(PhoneLock { locked: true, screen_on: Some(false) })
+        );
+        assert_eq!(
+            parse_lock_state(&json!({ "type": "lock-state", "locked": false })),
+            Some(PhoneLock { locked: false, screen_on: None })
+        );
+        for bad in [json!({}), json!({ "locked": "yes" }), json!({ "locked": 1 }), json!({ "screenOn": true })] {
+            assert_eq!(parse_lock_state(&bad), None, "{bad}");
+        }
+        // The wire names the UI reads.
+        let v = serde_json::to_value(PhoneLock { locked: true, screen_on: Some(true) }).unwrap();
+        assert_eq!(v, json!({ "locked": true, "screenOn": true }));
+    }
+
+    #[test]
+    fn the_port_in_use_warning_is_tagged_and_translatable() {
+        let ev = port_in_use_event(48484);
+        assert_eq!(ev["kind"], json!("bad"));
+        assert_eq!(ev["action"], json!("port-in-use"));
+        assert_eq!(ev["params"]["port"], json!("48484"));
+        let key = ev["key"].as_str().unwrap();
+        assert!(key.contains("{port}"));
+        // The English fallback is the template with the port filled in.
+        assert_eq!(ev["text"].as_str().unwrap(), key.replace("{port}", "48484"));
+    }
+
+    #[test]
+    fn the_listener_keeps_retrying_its_port_with_a_capped_backoff() {
+        assert_eq!(bind_retry_delay(1), Duration::from_millis(500));
+        assert_eq!(bind_retry_delay(BIND_FAST_TRIES - 1), Duration::from_millis(500));
+        let later: Vec<u64> = (BIND_FAST_TRIES..BIND_FAST_TRIES + 6).map(|t| bind_retry_delay(t).as_secs()).collect();
+        assert_eq!(later, vec![2, 4, 8, 16, 30, 30]);
+        assert_eq!(bind_retry_delay(u32::MAX), Duration::from_secs(30));
+    }
+
+    #[tokio::test]
+    async fn the_phones_lan_address_is_only_trusted_on_a_healthy_tls_wifi_link() {
+        let state = SharedState::default();
+        state.ws_primary.store(true, Ordering::Relaxed);
+        assert_eq!(phone_lan_ip(&state, false).await, None);
+        let link = |ip: &str, tls: bool| {
+            let (outbox, _rx) = mpsc::channel(1);
+            let peer_ip: std::net::IpAddr = ip.parse().unwrap();
+            WsLink { id: 1, key: None, frame_key: None, outbox, kill: None, up_since_ms: 0, tls, usb: is_usb_peer(peer_ip), peer_ip }
+        };
+        let phone = |ws| PhoneHandle { name: "P".into(), device_id: None, caps: vec![], app_version: None, lock: None, ws, ble: None };
+        let home: std::net::IpAddr = "192.168.1.20".parse().unwrap();
+
+        *state.phone.lock().await = Some(phone(Some(link("192.168.1.20", true))));
+        assert_eq!(phone_lan_ip(&state, false).await, Some(home));
+        // Stalled: the socket is still there, but nothing proves the phone is.
+        assert_eq!(phone_lan_ip(&state, true).await, None);
+
+        // A link without TLS (a phone allowed in unencrypted) is never trusted,
+        // and neither is the older sealed-JSON link.
+        *state.phone.lock().await = Some(phone(Some(link("192.168.1.20", false))));
+        assert_eq!(phone_lan_ip(&state, false).await, None);
+        let mut sealed = link("192.168.1.20", false);
+        sealed.key = Some(crate::crypto::derive("test-token"));
+        *state.phone.lock().await = Some(phone(Some(sealed)));
+        assert_eq!(phone_lan_ip(&state, false).await, None);
+
+        // The USB link arrives from loopback: it says nothing about the LAN.
+        *state.phone.lock().await = Some(phone(Some(link("127.0.0.1", true))));
+        assert_eq!(phone_lan_ip(&state, false).await, None);
+        *state.phone.lock().await = Some(phone(None));
+        assert_eq!(phone_lan_ip(&state, false).await, None);
+        assert_eq!(phone_lock(&state).await, None);
+    }
+
+    #[test]
+    fn the_address_is_trusted_only_when_every_condition_holds() {
+        // (transport, tls, usb, stalled)
+        assert!(lan_ip_is_trusted(Some("wifi"), true, false, false));
+        // A Wi-Fi socket parked behind Bluetooth is not the live transport.
+        assert!(!lan_ip_is_trusted(Some("ble"), true, false, false));
+        assert!(!lan_ip_is_trusted(Some("usb"), true, true, false));
+        assert!(!lan_ip_is_trusted(None, true, false, false));
+        // No TLS, stalled, or a loopback (USB) peer: each one alone is enough to refuse.
+        assert!(!lan_ip_is_trusted(Some("wifi"), false, false, false));
+        assert!(!lan_ip_is_trusted(Some("wifi"), true, false, true));
+        assert!(!lan_ip_is_trusted(Some("wifi"), true, true, false));
+
+        // On a handle: Wi-Fi alone is the transport whatever the policy flag says.
+        let (outbox, _rx) = mpsc::channel(1);
+        let peer_ip: std::net::IpAddr = "192.168.1.20".parse().unwrap();
+        let ws = WsLink { id: 1, key: None, frame_key: None, outbox, kill: None, up_since_ms: 0, tls: true, usb: false, peer_ip };
+        let mut p = PhoneHandle { name: "P".into(), device_id: None, caps: vec![], app_version: None, lock: None, ws: Some(ws), ble: None };
+        assert_eq!(trusted_lan_ip(&p, false, false), Some(peer_ip));
+        assert_eq!(trusted_lan_ip(&p, true, false), Some(peer_ip));
+        assert_eq!(trusted_lan_ip(&p, true, true), None);
+        p.ws.as_mut().unwrap().tls = false;
+        assert_eq!(trusted_lan_ip(&p, true, false), None);
+        p.ws = None;
+        assert_eq!(trusted_lan_ip(&p, true, false), None);
+    }
 
     #[test]
     fn loopback_peers_are_the_usb_link() {

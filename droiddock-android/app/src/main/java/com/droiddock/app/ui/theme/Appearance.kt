@@ -31,7 +31,7 @@ data class Appearance(
     /** In-app equivalent of Apple's Reduce Transparency: glass becomes opaque. */
     val reduceTransparency: Boolean = false,
     /** "Live blur" toggle. Off is the user-facing half of the glass kill switch:
-     *  translucent tint, no Backdrop/RenderEffect at all. */
+     *  translucent tint, no RenderEffect at all. */
     val liveBlur: Boolean = true,
     val haptics: Boolean = true,
 ) {

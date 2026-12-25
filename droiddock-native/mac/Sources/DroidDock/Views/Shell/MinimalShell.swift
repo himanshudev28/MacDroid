@@ -23,14 +23,17 @@ struct MinimalSidebar: View {
 struct MinimalDetail: View {
     @Environment(AppModel.self) private var model
     private var textDirection: LayoutDirection { L10n.shared.isRTL ? .rightToLeft : .leftToRight }
+    /// What the dock takes from the bottom of a screen: 44 pt of glass, 12 below it and a little air above.
+    static let dockInset: CGFloat = 60
 
     var body: some View {
         ScreenView(destination: model.selection)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             // Scroll views run under the dock and pad their content above it, so the glass floats over the screen.
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                MinimalDock().padding(.bottom, DD.Space.md).padding(.top, DD.Space.xs)
+                MinimalDock().padding(.bottom, DD.Space.md).frame(height: Self.dockInset, alignment: .bottom)
             }
+            .environment(\.splitPaneBottomInset, Self.dockInset)
             .environment(\.layoutDirection, textDirection)
             .navigationTitle(model.selection.title)
             .toolbarTitleDisplayMode(.inline)
@@ -66,6 +69,7 @@ struct MinimalDeviceChip: View {
                 Text(model.phoneName ?? tr("Not connected"))
                     .font(DD.Font.bodyEmphasis)
                     .lineLimit(1)
+                PhoneLockGlyph(lock: model.lockGlyph, animated: false).foregroundStyle(DD.dim)
                 if model.isConnected, let b = model.batteryPercent {
                     Text("\(b)%")
                         .font(DD.Font.callout).monospacedDigit()
@@ -85,7 +89,7 @@ struct MinimalDeviceChip: View {
         .onHover { h in hovering = h }
         .help("\(tr("Phone panel"))  ⌥⌘S")
         .accessibilityLabel(model.phoneName ?? tr("Not connected"))
-        .accessibilityValue(model.batteryPercent.map { "\($0)%" } ?? "")
+        .accessibilityValue([model.batteryPercent.map { "\($0)%" }, model.lockGlyph?.title].compactMap { $0 }.joined(separator: ", "))
         .onChange(of: chrome.minimalPhoneOpen) { _, open in if !open { closedAt = Date() } }
         .popover(isPresented: $c.minimalPhoneOpen, arrowEdge: .bottom) {
             PhoneCard(actionSet: .minimal, onNavigate: { d in
@@ -168,19 +172,7 @@ struct MinimalDock: View {
                 .foregroundStyle(selected ? Color.accentColor : (isHovered ? DD.fg : DD.dim))
                 .symbolEffect(.bounce.down, options: .speed(1.4), value: bounce[d, default: 0])
                 .frame(width: 40, height: 34)
-                .overlay(alignment: .topTrailing) {
-                    if count > 0 {
-                        Text(count > 99 ? "99+" : "\(count)")
-                            .font(.system(size: 9, weight: .bold)).monospacedDigit()
-                            .foregroundStyle(.white)
-                            .contentTransition(.numericText(value: Double(count)))
-                            .padding(.horizontal, 4).frame(minWidth: 15, minHeight: 15)
-                            .background(Capsule().fill(DD.bad))
-                            .offset(x: 2, y: -1)
-                            .ddTransition(.scale(scale: 0.6).combined(with: .opacity))
-                            .accessibilityHidden(true)
-                    }
-                }
+                .overlay(alignment: .topTrailing) { CornerCountBadge(count: count).offset(x: 2, y: -1) }
                 .contentShape(Capsule(style: .continuous))
         }
         .buttonStyle(MinimalPressStyle())
@@ -193,11 +185,10 @@ struct MinimalDock: View {
                 selectionPill(selected)
             }
         }
-        .onHover { h in withDDAnimation(Motion.hover) { hovered = h ? d : (hovered == d ? nil : hovered) } }
+        .onHover { h in withDDHover(entering: h) { hovered = h ? d : (hovered == d ? nil : hovered) } }
         .overlay(alignment: .top) {
             if isHovered { MinimalDockLabel(text: d.title).offset(y: -38).allowsHitTesting(false) }
         }
-        .ddAnimation(Motion.content, value: count)
         .accessibilityLabel(count > 0 ? "\(d.title), \(count)" : d.title)
         .accessibilityAddTraits(selected ? [.isSelected, .isButton] : .isButton)
         .help(d.shortcutKey.map { "\(d.title)  ⌘\($0)" } ?? d.title)
@@ -226,7 +217,7 @@ struct MinimalDock: View {
         }
         .frame(width: 40, height: 34)
         .contentShape(Capsule(style: .continuous))
-        .onHover { h in withDDAnimation(Motion.hover) { moreHover = h } }
+        .onHover { h in withDDHover(entering: h) { moreHover = h } }
         .overlay(alignment: .top) {
             if moreHover { MinimalDockLabel(text: moreSelected ? model.selection.title : tr("More")).offset(y: -38).allowsHitTesting(false) }
         }

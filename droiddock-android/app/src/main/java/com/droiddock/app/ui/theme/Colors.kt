@@ -13,7 +13,13 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.toArgb
 import androidx.core.graphics.ColorUtils
 import kotlin.math.abs
+import kotlin.math.atan2
+import kotlin.math.cbrt
+import kotlin.math.cos
+import kotlin.math.hypot
 import kotlin.math.min
+import kotlin.math.pow
+import kotlin.math.sin
 
 /*
  * DroidDock brand scheme: the default "App colours" choice, and the fallback on
@@ -228,28 +234,30 @@ internal fun dockColors(scheme: ColorScheme, style: UiStyle, dark: Boolean, amol
             signal = scheme.tertiary, glow = scheme.tertiary,
             backdropA = clear, backdropB = clear, backdropC = clear, isDark = dark,
         )
-        UiStyle.LIQUID_GLASS -> DockColors(
-            page = scheme.surface,
-            // Raw container tones: components draw them frosted (translucent) or,
-            // when transparency is off, as-is.
-            card = if (dark) scheme.surfaceContainer else scheme.surfaceContainerLowest,
-            raised = scheme.surfaceContainerHigh,
-            inset = scheme.surfaceContainerHighest,
-            hairline = scheme.outlineVariant.copy(alpha = if (dark) 0.35f else 0.5f),
-            divider = scheme.outlineVariant.copy(alpha = 0.5f),
-            success = s[0], onSuccess = s[1], successContainer = s[2], onSuccessContainer = s[3],
-            warning = w[0], onWarning = w[1], warningContainer = w[2], onWarningContainer = w[3],
-            signal = scheme.primary,
-            glow = lerp(scheme.primary, scheme.tertiary, 0.35f),
-            // Soft colour fields: what the glass layer refracts. Kept low-alpha
-            // so content stays legible and the page still reads as "surface".
-            // Dark: the deep container tones (saturated, not the pastel accents).
-            // Light: the accents themselves at low alpha. Static, so it costs nothing.
-            backdropA = if (dark) scheme.primaryContainer.copy(alpha = 0.85f) else scheme.primary.copy(alpha = 0.42f),
-            backdropB = if (dark) scheme.tertiaryContainer.copy(alpha = 0.70f) else scheme.tertiary.copy(alpha = 0.34f),
-            backdropC = if (dark) scheme.primary.copy(alpha = 0.22f) else scheme.primary.copy(alpha = 0.22f),
-            isDark = dark,
-        )
+        UiStyle.LIQUID_GLASS -> {
+            // The page is quiet: a neutral ground with a breath of the accent, and three soft fields in the accent's own
+            // hue and its two neighbours. Colour comes from what floats on it. A muted accent (a grey wallpaper) gives
+            // muted fields. Dark is richer than light: there the fields are the only light in the room.
+            val (chroma, hue) = oklchOf(scheme.primary)
+            val k = (chroma / 0.09f).coerceIn(0.30f, 1f)
+            DockColors(
+                page = if (dark) oklch(0.150f, 0.012f * k, hue) else oklch(0.978f, 0.005f * k, hue),
+                // Raw container tones: components draw them frosted (translucent) or, when transparency is off, as-is.
+                card = if (dark) scheme.surfaceContainer else scheme.surfaceContainerLowest,
+                raised = scheme.surfaceContainerHigh,
+                inset = scheme.surfaceContainerHighest,
+                hairline = scheme.outlineVariant.copy(alpha = if (dark) 0.35f else 0.5f),
+                divider = scheme.outlineVariant.copy(alpha = 0.5f),
+                success = s[0], onSuccess = s[1], successContainer = s[2], onSuccessContainer = s[3],
+                warning = w[0], onWarning = w[1], warningContainer = w[2], onWarningContainer = w[3],
+                signal = scheme.primary,
+                glow = lerp(scheme.primary, scheme.tertiary, 0.35f),
+                backdropA = if (dark) oklch(0.430f, 0.125f * k, hue) else oklch(0.900f, 0.050f * k, hue),
+                backdropB = if (dark) oklch(0.385f, 0.105f * k, hue - 42f) else oklch(0.915f, 0.043f * k, hue - 42f),
+                backdropC = if (dark) oklch(0.360f, 0.095f * k, hue + 20f) else oklch(0.930f, 0.038f * k, hue + 38f),
+                isDark = dark,
+            )
+        }
         UiStyle.MATERIAL_YOU -> DockColors(
             page = scheme.surface,
             card = scheme.surfaceContainer,
@@ -291,4 +299,41 @@ fun fileKindColors(kind: FileKind, scheme: ColorScheme): ToneColors = when (kind
     FileKind.DOCUMENT, FileKind.CODE -> ToneColors(scheme.primaryContainer, scheme.onPrimaryContainer)
     FileKind.IMAGE, FileKind.VIDEO, FileKind.AUDIO -> ToneColors(scheme.tertiaryContainer, scheme.onTertiaryContainer)
     FileKind.ARCHIVE, FileKind.APP, FileKind.OTHER -> ToneColors(scheme.secondaryContainer, scheme.onSecondaryContainer)
+}
+
+/*
+ * OKLCH: lightness, chroma (colourfulness) and hue as the eye sees them. Turning the hue here keeps a colour equally
+ * bright and equally strong; the same turn in HSV makes a violet's neighbour a neon.
+ */
+
+/** Chroma and hue (degrees) of [c]. */
+internal fun oklchOf(c: Color): Pair<Float, Float> {
+    fun lin(v: Float) = if (v <= 0.04045f) v / 12.92f else ((v + 0.055f) / 1.055f).pow(2.4f)
+    val r = lin(c.red); val g = lin(c.green); val b = lin(c.blue)
+    val l = cbrt(0.4122215f * r + 0.5363325f * g + 0.0514460f * b)
+    val m = cbrt(0.2119035f * r + 0.6806995f * g + 0.1073970f * b)
+    val s = cbrt(0.0883025f * r + 0.2817188f * g + 0.6299787f * b)
+    val a = 1.9779985f * l - 2.4285922f * m + 0.4505937f * s
+    val bb = 0.0259040f * l + 0.7827718f * m - 0.8086758f * s
+    return hypot(a, bb) to ((Math.toDegrees(atan2(bb, a).toDouble()).toFloat() + 360f) % 360f)
+}
+
+/** The sRGB colour at this OKLCH position, clipped to what a screen can show. */
+internal fun oklch(l: Float, c: Float, hue: Float): Color {
+    val h = Math.toRadians(hue.toDouble())
+    val a = c * cos(h).toFloat()
+    val b = c * sin(h).toFloat()
+    fun cube(v: Float) = v * v * v
+    val lc = cube(l + 0.3963378f * a + 0.2158038f * b)
+    val mc = cube(l - 0.1055613f * a - 0.0638542f * b)
+    val sc = cube(l - 0.0894842f * a - 1.2914855f * b)
+    fun enc(v: Float): Float {
+        val x = v.coerceIn(0f, 1f)
+        return if (x <= 0.0031308f) x * 12.92f else 1.055f * x.pow(1f / 2.4f) - 0.055f
+    }
+    return Color(
+        enc(4.0767417f * lc - 3.3077116f * mc + 0.2309699f * sc),
+        enc(-1.2684380f * lc + 2.6097574f * mc - 0.3413194f * sc),
+        enc(-0.0041961f * lc - 0.7034186f * mc + 1.7076147f * sc),
+    )
 }

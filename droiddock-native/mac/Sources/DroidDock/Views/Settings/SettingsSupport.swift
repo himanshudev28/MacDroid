@@ -80,7 +80,7 @@ struct DDSection<Content: View>: View {
         } footer: {
             if let footer {
                 Text(footer).font(DD.Font.caption).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                    .ddFormFooter()
             }
         }
     }

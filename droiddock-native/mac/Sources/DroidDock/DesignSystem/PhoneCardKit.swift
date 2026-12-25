@@ -121,6 +121,51 @@ struct DDPhoneCardModel: Equatable {
     /// 0…1, nil hides the volume control.
     var volume: Double?
     var supportsLock: Bool = false
+    /// The phone's lock screen as it last reported it; nil (an older phone app) shows nothing.
+    var lock: DDPhoneLock?
+    /// Signal, network, ringer and free storage as the phone reported them; nil (an older phone app) shows nothing.
+    var status: PhoneStatus?
+}
+
+// MARK: - Lock state
+
+/// The phone's lock screen, as the phone last reported it.
+enum DDPhoneLock: Equatable {
+    case unlocked, locked, lockedScreenOff
+
+    var symbol: String { self == .unlocked ? "lock.open.fill" : "lock.fill" }
+    var title: String {
+        switch self {
+        case .unlocked: tr("Unlocked")
+        case .locked: tr("Locked")
+        case .lockedScreenOff: tr("Locked, screen off")
+        }
+    }
+}
+
+/// One small padlock beside the phone's name: closed while the phone is locked, open while it is in use. The same
+/// glyph on the card, the sidebar rows, the toolbar chip and the menu bar panel; it draws nothing while the state is
+/// unknown. It takes its colour from the text it sits beside (`foregroundStyle` on the caller).
+struct PhoneLockGlyph: View {
+    var lock: DDPhoneLock?
+    var size: CGFloat = 10
+    /// False inside a toolbar item, where nothing may animate (see `SegmentedTabBar`).
+    var animated = true
+
+    var body: some View {
+        if let lock {
+            let glyph = Image(systemName: lock.symbol).font(.system(size: size, weight: .semibold))
+            Group {
+                if animated {
+                    glyph.contentTransition(.symbolEffect(.replace)).ddAnimation(Motion.select, value: lock)
+                } else {
+                    glyph
+                }
+            }
+            .help(lock.title)
+            .accessibilityLabel(lock.title)
+        }
+    }
 }
 
 /// Everything the card can ask the app to do. All optional: a nil closure hides its control.
@@ -282,6 +327,7 @@ struct DDPhoneCard: View {
         case .connected:
             var parts = [model.name, tr("Connected over {t}", ["t": model.transport.title])]
             if let b = model.battery { parts.append(tr("Battery {n} percent", ["n": b])) }
+            if let lock = model.lock { parts.append(lock.title) }
             if let np = model.nowPlaying { parts.append(tr("Now playing {t}", ["t": np.title])) }
             return parts.joined(separator: ", ")
         case .connecting: return model.name.isEmpty ? tr("Reconnecting…") : tr("Reconnecting to {name}…", ["name": model.name])
@@ -308,7 +354,7 @@ private struct PhoneCardConnected: View {
     func fitLevel(height: CGFloat) -> Int {
         let player: CGFloat = showPlayer ? 160 : 0
         let apps: CGFloat = model.recentApps.isEmpty ? 0 : 56
-        let base: CGFloat = 330 + player           // pill, name, clock, quick actions, status strip + gaps
+        let base: CGFloat = 330 + player + (model.status == nil ? 0 : 20)   // pill, name (+ phone status line), clock, quick actions, status strip + gaps
         if height >= base + apps { return 0 }
         if height >= base { return 1 }
         if height >= base - 50 { return 2 }
@@ -320,11 +366,21 @@ private struct PhoneCardConnected: View {
         VStack(spacing: 0) {
             ConnectionPill(transport: model.transport, link: model.link, rttMs: model.rttMs,
                            style: .onCard, action: actions.onConnectionDetails)
-            Text(model.name)
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(DD.fg)
-                .lineLimit(1)
-                .padding(.top, 10)
+            HStack(spacing: DD.Space.xs) {
+                Text(model.name)
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(DD.fg)
+                    .lineLimit(1)
+                // Closed while locked (full strength: it is why a tap on Mirror may ask for the phone), open and quiet
+                // while the phone is in use. Same row, so the card's height and its shed-rows maths are unchanged.
+                PhoneLockGlyph(lock: model.lock)
+                    .foregroundStyle(model.lock == .unlocked ? DD.fg.opacity(0.6) : DD.fg)
+            }
+            .padding(.top, 10)
+            // Signal, network, ringer, free storage: one quiet line under the name; the first row shed on a very short card.
+            if level < 3, let status = model.status {
+                PhoneStatusStrip(status: status).foregroundStyle(DD.fg.opacity(0.78)).padding(.top, 5)
+            }
 
             Spacer(minLength: level >= 3 ? 2 : DD.Space.md)
             PhoneClock(compact: showPlayer || level >= 2)
@@ -632,7 +688,7 @@ struct ConnectionPill: View {
                 content
             }
         }
-        .ddAnimation(Motion.hover, value: hovering)
+        .ddHover(hovering)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibilityText)
         .accessibilityAddTraits(action == nil ? [] : .isButton)
@@ -897,7 +953,7 @@ private struct HoverPressBody<L: View>: View {
         }
         .onHover { hovering = $0 && enabled }
         .animation(Motion.press, value: pressed)
-        .animation(Motion.hover, value: hovering)
+        .ddHover(hovering)
     }
 }
 
@@ -946,7 +1002,7 @@ struct SeekBar: View {
             }
             .frame(height: 12)
             .onHover { hovering = $0 }
-            .ddAnimation(Motion.hover, value: hovering || dragging)
+            .ddHover(hovering || dragging)
             HStack {
                 Text(Self.fmt(position))
                 Spacer()

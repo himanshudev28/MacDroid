@@ -154,7 +154,7 @@ struct TransfersScreen: View {
     private func activeRow(_ e: TransferEntry, now: Double) -> some View {
         let stalled = e.unit == "bytes" && now - e.updatedMs > Self.stallMs
         var parts: [String] = []
-        if e.unit == "items" { parts.append(tr("{done} of {total} photos", ["done": Int(e.done), "total": Int(e.total)])) }
+        if e.unit == "items" { parts.append(tr("{done} of {total} photos", ["done": e.done.clampedInt, "total": e.total.clampedInt])) }
         else if e.total > 0 { parts.append(tr("{done} of {total}", ["done": FileFormat.bytes(e.done), "total": FileFormat.bytes(e.total)])) }
         else { parts.append(tr("{done} received", ["done": FileFormat.bytes(e.done)])) }
         if stalled { parts.append(tr("Waiting for the phone…")) } else {
@@ -179,7 +179,7 @@ struct TransfersScreen: View {
         case "done":
             var bits = [FileFormat.relative(ms: e.endedMs ?? e.startedMs), tr("took {time}", ["time": FileFormat.secs(took)])]
             if e.unit == "bytes", e.total > 0 { bits.insert(FileFormat.bytes(e.total), at: 0) }
-            else if e.unit == "items" { bits.insert(tr("{done} of {total} photos", ["done": Int(e.done), "total": Int(e.total)]), at: 0) }
+            else if e.unit == "items" { bits.insert(tr("{done} of {total} photos", ["done": e.done.clampedInt, "total": e.total.clampedInt]), at: 0) }
             detail = bits.joined(separator: " · ")
         case "cancelled":
             detail = e.cancelledBy == "phone" ? tr("Cancelled on the phone") : tr("Cancelled")

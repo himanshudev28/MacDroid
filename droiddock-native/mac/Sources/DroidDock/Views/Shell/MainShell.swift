@@ -12,19 +12,19 @@ struct MainShell: View {
     @Environment(\.layoutDirection) private var inheritedDirection
     @State private var chrome = ShellChrome.shared
 
-    /// Phone tabs: the phone is the sidebar, so the system sidebar toggle hides the phone. Classic and Grouped: the column
-    /// never hides; the toggle collapses it to an icon rail. Minimal: no sidebar at all (detail only, always).
+    /// Phone tabs: the phone is the sidebar, so hiding the column hides the phone. Classic and Grouped: the column never
+    /// hides, it folds to an icon rail. Minimal: no sidebar at all (detail only, always). The toolbar's sidebar button is
+    /// ours (`SidebarToggleItem`) and does not come through here; see `ShellChrome.acceptsWriteback`.
     private var visibility: Binding<NavigationSplitViewVisibility> {
         let l = layout
         if l == .minimal { return .constant(.detailOnly) }
-        // Writes from the split view count only when the user clicked its sidebar toggle. Right after a layout switch it
-        // reports the previous layout's state (Minimal is always .detailOnly), which silently saved "phone hidden" for
-        // Phone tabs and "rail collapsed" for Classic/Grouped (3.7.0).
+        // Right after a layout switch the split view reports the previous layout's state (Minimal is always .detailOnly),
+        // which silently saved "phone hidden" for Phone tabs and "rail collapsed" for Classic/Grouped (3.7.0).
         if ShellChrome.phoneIsSidebar(l) {
             return Binding(get: { chrome.effectivePhoneHidden(l) ? .detailOnly : .all },
-                           set: { v in if chrome.acceptsSplitWrite { chrome.setPhoneHidden(l, v == .detailOnly) } })
+                           set: { v in chrome.phoneWroteBack(l, hidden: v == .detailOnly) })
         }
-        return Binding(get: { .all }, set: { v in if v == .detailOnly, chrome.acceptsSplitWrite { chrome.toggleSidebar(l) } })
+        return Binding(get: { .all }, set: { v in chrome.sidebarWroteBack(l, hidden: v == .detailOnly) })
     }
 
     var body: some View {

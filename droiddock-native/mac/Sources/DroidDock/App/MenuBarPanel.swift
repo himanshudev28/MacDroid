@@ -60,8 +60,11 @@ struct MenuBarPanel: View {
                     .symbolRenderingMode(.hierarchical).foregroundStyle(DD.dim).frame(width: 36, height: 36)
             }
             VStack(alignment: .leading, spacing: DD.Space.xs) {
-                Text(model.phoneName ?? tr("No phone linked"))
-                    .font(DD.Font.title3).foregroundStyle(DD.fg).lineLimit(1)
+                HStack(spacing: DD.Space.xs + 2) {
+                    Text(model.phoneName ?? tr("No phone linked"))
+                        .font(DD.Font.title3).foregroundStyle(DD.fg).lineLimit(1)
+                    PhoneLockGlyph(lock: model.lockGlyph, size: 11).foregroundStyle(DD.dim)
+                }
                 if model.isConnected {
                     ConnectionPill(transport: model.pillTransport, link: model.linkQuality.map { LinkQualityLevel(grade: $0.grade) },
                                    rttMs: model.linkQuality?.rttMs.map { Int($0.rounded()) }, style: .standard)
@@ -203,7 +206,7 @@ struct MenuBarPanel: View {
                                                  onOpen: { NotificationClickActions.shared.open(key: n.key) },
                                                  onReply: { toggleReply(n) }, onDismiss: { model.dismissNotification(n.key) })
                                 if replyKey == n.key { replyField(n).transition(.opacity) }
-                                if i < rows.count - 1 { Divider().overlay(DD.line).padding(.leading, DD.Space.md + 34 + DD.Space.sm + 2) }
+                                if i < rows.count - 1 { RowSeparator(leading: DD.Space.md + 34 + DD.Space.sm + 2, trailing: DD.Space.md) }
                             }
                             .ddTransition(.ddRow)
                         }
@@ -226,7 +229,7 @@ struct MenuBarPanel: View {
             return
         }
         confirmingClear = false
-        withAnimation { model.clearNotifications(visible) }
+        withDDAnimation(Motion.content) { model.clearNotifications(visible) }
     }
 
     private func toggleReply(_ n: PhoneNotification) {
@@ -347,7 +350,7 @@ private struct QuickActionButton: View {
         }
         .buttonStyle(PressableButtonStyle(scale: 0.94))
         .onHover { hovering = $0 && enabled }
-        .ddAnimation(Motion.hover, value: hovering)
+        .ddHover(hovering)
         .ddAnimation(Motion.select, value: isOn)
         .opacity(enabled ? 1 : 0.4)
         .help(help)
@@ -377,7 +380,7 @@ private struct FooterButton: View {
         }
         .buttonStyle(PressableButtonStyle(scale: 0.97))
         .onHover { hovering = $0 }
-        .ddAnimation(Motion.hover, value: hovering)
+        .ddHover(hovering)
         .help(help)
         .accessibilityLabel(help)
     }
@@ -457,7 +460,7 @@ private struct NotificationCard: View {
         .contentShape(Rectangle())
         .offset(x: dx).opacity(gone ? 0 : Double(1 - min(abs(dx) / 220, CGFloat(0.6))))
         .onHover { hovering = $0 }
-        .ddAnimation(Motion.hover, value: hovering)
+        .ddHover(hovering)
         // Swipe sideways to dismiss (a click-drag, since the panel has no touch input).
         .gesture(DragGesture(minimumDistance: 16)
             .onChanged { g in if abs(g.translation.width) > abs(g.translation.height) { dx = g.translation.width } }

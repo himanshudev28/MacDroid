@@ -496,7 +496,7 @@ dependencies = [
 
 [[package]]
 name = "droiddock_core"
-version = "4.1.2"
+version = "4.2.0"
 dependencies = [
  "aes",
  "aes-gcm",
@@ -512,6 +512,7 @@ dependencies = [
  "hmac",
  "hyper",
  "hyper-util",
+ "idna",
  "if-addrs",
  "libc",
  "mdns-sd",

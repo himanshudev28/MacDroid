@@ -1,6 +1,6 @@
 [package]
 name = "droiddock_core"
-version = "4.1.2"
+version = "4.2.0"
 description = "DroidDock native core (Rust): protocol, transfer, ADB, mirror, Quick Share"
 edition = "2021"
 
@@ -37,6 +37,8 @@ hmac = "0.13"
 aes = "0.9"
 cbc = { version = "0.2", features = ["alloc"] }
 base64 = "0.23"
+# Unicode host names to the ASCII form a browser looks up (open_url.rs). Already linked, through dav-server.
+idna = "1"
 miniz_oxide = "0.8"
 prost = "0.14"
 p256 = { version = "0.14", features = ["ecdh"] }

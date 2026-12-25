@@ -83,6 +83,35 @@ data class DockMotion(
     fun <T> exit(): FiniteAnimationSpec<T> =
         if (!enabled) snap() else tween((fadeMs * 0.6f).toInt(), easing = easing)
 
+    /** Press-down: lands inside a frame and never bounces (a press that eases in feels late). */
+    fun <T> pressIn(threshold: T? = null): FiniteAnimationSpec<T> =
+        if (!enabled) snap() else spring(1f, 3000f, threshold)
+
+    /** Press release: quick settle; elastic only in Bouncy. */
+    fun <T> pressOut(threshold: T? = null): FiniteAnimationSpec<T> =
+        if (!enabled) snap()
+        else if (stretchy) spring(spatialDamping, spatialStiffness, threshold)
+        else spring(0.92f, 600f, threshold)
+
+    /**
+     * The two edges of a droplet indicator (nav pill, segmented thumb): the leading edge runs ahead on a stiff spring,
+     * the trailing edge follows on a soft one, so the shape stretches toward its target and pulls itself together.
+     */
+    fun <T> dropletLead(threshold: T? = null): FiniteAnimationSpec<T> =
+        if (!enabled) snap() else spring(0.86f, spatialStiffness * 2.2f, threshold)
+
+    fun <T> dropletTrail(threshold: T? = null): FiniteAnimationSpec<T> =
+        if (!enabled) snap() else spring(0.78f, spatialStiffness * 0.9f, threshold)
+
+    /** A sheet rising: carries the finger's velocity, settles without a wobble unless the personality is Bouncy. */
+    fun <T> sheetOpen(threshold: T? = null): FiniteAnimationSpec<T> =
+        if (!enabled) snap()
+        else spring(if (stretchy) 0.7f else if (spatialDamping >= 1f) 1f else 0.85f, spatialStiffness, threshold)
+
+    /** A sheet leaving: faster than it came, never bouncy. */
+    fun <T> sheetClose(threshold: T? = null): FiniteAnimationSpec<T> =
+        if (!enabled) snap() else spring(1f, spatialStiffness * 1.6f, threshold)
+
     /** The same motion with everything snapped: wrap keyboard-initiated changes in this. */
     fun snapped(): DockMotion = if (enabled) copy(enabled = false) else this
 
@@ -174,15 +203,15 @@ fun Modifier.dockPress(
                 is PressInteraction.Press -> {
                     at[0] = i.pressPosition.x; at[1] = i.pressPosition.y
                     down.value?.invoke()
-                    launch { progress.animateTo(1f, spring(1f, if (sig == DockSignature.INSTRUMENT) 6000f else 3000f)) }
+                    launch { progress.animateTo(1f, if (sig == DockSignature.INSTRUMENT) spring(1f, 6000f) else motion.pressIn()) }
                 }
                 is PressInteraction.Release, is PressInteraction.Cancel -> launch {
                     progress.animateTo(
                         0f,
                         when {
-                            motion.stretchy && sig != DockSignature.INSTRUMENT -> spring(motion.spatialDamping, motion.spatialStiffness)
+                            motion.stretchy && sig != DockSignature.INSTRUMENT -> motion.pressOut()
                             sig == DockSignature.BLOCKS || sig == DockSignature.INSTRUMENT -> motion.signatureRelease(sig)
-                            else -> spring(0.92f, 600f)
+                            else -> motion.pressOut()
                         },
                     )
                 }
@@ -210,8 +239,10 @@ fun Modifier.dockPress(
         else -> scale ?: motion.pressScale
     }
     val stretchy = motion.stretchy
-    val leans = tilt && sig == DockSignature.DEPTH && motion.ambient
-    return this.graphicsLayer {
+    val depth = sig == DockSignature.DEPTH
+    val leans = tilt && depth && motion.ambient
+    val dark = LocalDockColors.current.isDark
+    val layer = this.graphicsLayer {
         val p = progress.value
         scaleX = 1f - (1f - target) * p
         scaleY = if (stretchy) 1f - (1f - target * 0.985f) * p else scaleX
@@ -225,6 +256,38 @@ fun Modifier.dockPress(
             rotationX = fy * 8f * p
             cameraDistance = 16f * density
         }
+    }
+    if (!depth) return layer
+    // DEPTH: glass "energises" where it is touched: a pool of light under the finger that spreads through the element
+    // and drains on release. SrcAtop keeps it inside the element's own pixels, whatever its shape. That needs the
+    // element in a buffer of its own while the light shows. The buffer is a saveLayer padded well beyond the bounds, not
+    // CompositingStrategy.Offscreen: an offscreen layer is exactly the size of the node, so it cut off everything the
+    // element draws outside itself (a glass button's shadow vanished for the length of every press).
+    val peak = if (dark) 0.20f else 0.34f
+    val layerPaint = remember { androidx.compose.ui.graphics.Paint() }
+    return layer.drawWithContent {
+        val p = progress.value
+        if (p <= 0.01f) {
+            drawContent()
+            return@drawWithContent
+        }
+        val pad = 48.dp.toPx()
+        val canvas = drawContext.canvas
+        canvas.saveLayer(
+            androidx.compose.ui.geometry.Rect(-pad, -pad, size.width + pad, size.height + pad), layerPaint,
+        )
+        drawContent()
+        val reach = size.maxDimension * (0.55f + 0.45f * p)
+        drawRect(
+            androidx.compose.ui.graphics.Brush.radialGradient(
+                0f to androidx.compose.ui.graphics.Color.White.copy(alpha = peak * p),
+                0.6f to androidx.compose.ui.graphics.Color.White.copy(alpha = peak * 0.30f * p),
+                1f to androidx.compose.ui.graphics.Color.Transparent,
+                center = androidx.compose.ui.geometry.Offset(at[0], at[1]), radius = reach,
+            ),
+            blendMode = androidx.compose.ui.graphics.BlendMode.SrcAtop,
+        )
+        canvas.restore()
     }
 }
 

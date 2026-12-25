@@ -37,7 +37,11 @@ struct QuickShareFile: Codable, Sendable, Equatable { var name: String; var size
 struct QuickShareRequest: Codable, Sendable, Equatable, Identifiable {
     var id: Int; var peer: String; var pin: String; var files: [QuickShareFile]
 }
-struct QuickShareProgress: Codable, Sendable, Equatable { var received: Double; var total: Double }
+struct QuickShareProgress: Codable, Sendable, Equatable {
+    var received: Double; var total: Double
+    /// The request these bytes belong to. Several transfers can run at once.
+    var id: Int?
+}
 struct QuickShareReceived: Codable, Sendable, Equatable { var paths: [String]; var id: Int? }
 struct QuickShareRejected: Codable, Sendable, Equatable { var id: Int? }
 
@@ -76,6 +80,11 @@ struct NativeNotification: Codable, Sendable, Equatable {
     var hidePreview: Bool?
     /// Android hid the content of this notification: show "Content hidden by Android", never look for a code.
     var redacted: Bool?
+    /// Present (possibly empty) only for a notification mirrored from a phone app: the app's label. Nil for the
+    /// Mac's own banners. `PrivacyShield` needs it, because `title` is the app's name only when the phone sent one.
+    var phoneApp: String?
+    /// Mac-side only: keep the floating banner up this long instead of the user's banner time (the link prompt).
+    var holdSeconds: Double?
 }
 
 struct MenubarTitle: Codable, Sendable, Equatable { var title: String? }

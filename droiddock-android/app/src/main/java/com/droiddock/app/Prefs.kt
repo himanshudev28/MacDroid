@@ -506,4 +506,32 @@ object Prefs {
 
     fun autoMirror(ctx: Context): Boolean =
         ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).getBoolean("autoMirror", false)
+
+    // ── Automation broadcasts (Tasker and similar): see Automation.kt ────────
+
+    /** Whether other apps may pause / resume the link with a keyed broadcast. Off by default. */
+    fun automationEnabled(ctx: Context): Boolean =
+        ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).getBoolean("automationEnabled", false)
+
+    /** Switching it on creates the key if there is none yet; switching it off keeps the key,
+     *  so turning it back on does not break the user's existing automations. */
+    fun setAutomationEnabled(ctx: Context, v: Boolean) {
+        val sp = ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+        val e = sp.edit().putBoolean("automationEnabled", v)
+        if (v && sp.getString("automationKey", null).isNullOrEmpty()) e.putString("automationKey", Automation.newKey())
+        e.apply()
+        // The exported receiver exists for other apps only while the feature is on.
+        Automation.syncComponent(ctx, v)
+    }
+
+    /** The secret every automation broadcast must carry; null until the feature was first switched on. */
+    fun automationKey(ctx: Context): String? =
+        ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).getString("automationKey", null)?.takeIf { it.isNotEmpty() }
+
+    /** Replace the key (the old one stops working at once) and return the new one. */
+    fun regenerateAutomationKey(ctx: Context): String {
+        val fresh = Automation.newKey()
+        ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putString("automationKey", fresh).apply()
+        return fresh
+    }
 }

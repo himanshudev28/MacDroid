@@ -146,6 +146,23 @@
             </intent-filter>
         </activity>
 
+        <!-- "Open on Mac" in the share sheet: sends the first link in the shared text for the Mac
+             to open (OpenUrl.kt). Exported because the share sheet starts it; it ignores every
+             other action, and only ever sends one checked http(s) link out of the shared text. -->
+        <activity
+            android:name=".OpenOnMacActivity"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:label="@string/open_on_mac"
+            android:noHistory="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity>
+
         <!-- "Send to Mac" in the share sheet (any file — images, videos, docs, etc.) -->
         <activity
             android:name=".ShareFileActivity"
@@ -249,6 +266,19 @@
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+
+        <!-- Pause / resume the Mac link from Tasker, MacroDroid and similar (docs/AUTOMATION.md).
+             Exported so those apps can reach it, and guarded in code rather than by a permission
+             (automation apps cannot hold a custom one). Disabled here: the app enables the
+             component only while the user has the feature switched on (Automation.syncComponent),
+             so until then no broadcast is delivered and none can start the app. Every broadcast
+             must also carry the per-install secret key. See Automation.kt. -->
+        <receiver android:name=".AutomationReceiver" android:enabled="false" android:exported="true">
+            <intent-filter>
+                <action android:name="com.droiddock.app.action.PAUSE" />
+                <action android:name="com.droiddock.app.action.RESUME" />
             </intent-filter>
         </receiver>
 

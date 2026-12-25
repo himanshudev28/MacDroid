@@ -29,6 +29,9 @@ object VoipCalls {
     private val HANG_UP = listOf("hang up", "end call", "end", "leave")
 
     private class Call(
+        val app: Context,
+        val pkg: String,
+        val label: String,
         val key: String,
         val state: String,
         val name: String,
@@ -44,6 +47,9 @@ object VoipCalls {
 
     /** An internet call is ringing or in progress (its notification is up). */
     val active: Boolean get() = current != null
+
+    /** That call has been taken, so a phone that rings now is ringing for another one. */
+    val inProgress: Boolean get() = current?.state == "active"
 
     fun isVoipCall(sbn: StatusBarNotification): Boolean =
         sbn.notification.category == Notification.CATEGORY_CALL && sbn.packageName !in PHONE_APPS
@@ -66,26 +72,50 @@ object VoipCalls {
         val person = if (Build.VERSION.SDK_INT >= 28) personName(ex) else null
         val name = person ?: ex.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty()
         val prev = current
-        current = Call(sbn.key, state, name, answer, decline, hangUp, labelsOf(n))
-        if (prev != null && prev.key == sbn.key && prev.state == state && prev.name == name) return
-        ConnectionManager.send(
-            JSONObject()
-                .put("type", "call")
-                .put("state", state)
-                .put("name", name.ifEmpty { appLabel })
-                .put("app", appLabel)
-                .put("pkg", sbn.packageName)
-                .put("voip", true)
-                .put("canAnswer", state == "ringing" && answer != null)
-                .put("canEnd", (decline ?: hangUp) != null)
-                .put("canAudio", CallControl.canAudio(ctx))
+        val call = Call(
+            ctx.applicationContext, sbn.packageName, appLabel, sbn.key, state, name, answer, decline, hangUp, labelsOf(n)
         )
+        current = call
+        if (prev != null && prev.key == sbn.key && prev.state == state && prev.name == name) return
+        ConnectionManager.send(message(call))
     }
 
+    private fun message(c: Call): JSONObject =
+        JSONObject()
+            .put("type", "call")
+            .put("state", c.state)
+            .put("name", c.name.ifEmpty { c.label })
+            .put("app", c.label)
+            .put("pkg", c.pkg)
+            .put("voip", true)
+            .put("canAnswer", c.state == "ringing" && c.answer != null)
+            .put("canEnd", (c.decline ?: c.hangUp) != null)
+            .put("canAudio", CallControl.canAudio(c.app))
+
+    /** This call is over. [CallReceiver] says what comes next: a carrier call may still be going on. */
     fun onRemoved(key: String) {
-        if (current?.key != key) return
+        val c = current ?: return
+        if (c.key != key) return
         current = null
-        ConnectionManager.send(JSONObject().put("type", "call").put("state", "idle"))
+        CallReceiver.onVoipEnded(c.app)
+    }
+
+    /**
+     * A carrier call ended while an internet call is still up: put the internet call back on the Mac
+     * instead of clearing its pop-up (and restarting its music). False when there is none.
+     *
+     * The notification is looked up first. Its removal is missed while the listener is unbound, and a
+     * call that ended then must not be brought back: nothing would ever clear it.
+     */
+    fun reassert(): Boolean {
+        val c = current ?: return false
+        val up = runCatching { NotifListener.instance?.activeNotifications?.any { it.key == c.key } }.getOrNull()
+        if (up != true) {
+            current = null
+            return false
+        }
+        ConnectionManager.send(message(c))
+        return true
     }
 
     /** The Mac's Answer / Decline / Hang up for an internet call; null when no such call is up. */

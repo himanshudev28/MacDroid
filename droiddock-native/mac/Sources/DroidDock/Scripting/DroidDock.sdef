@@ -30,6 +30,11 @@
       <cocoa class="DDStartMirroringCommand"/>
     </command>
 
+    <command name="open on phone" code="DDckOUrl" description="Open a web page in the phone's browser. Only http and https addresses are accepted.">
+      <cocoa class="DDOpenOnPhoneCommand"/>
+      <direct-parameter type="text" description="The address to open (for example &quot;https://example.com&quot;)."/>
+    </command>
+
     <command name="show command bar" code="DDckCBar" description="Open the DroidDock command bar.">
       <cocoa class="DDShowCommandBarCommand"/>
     </command>

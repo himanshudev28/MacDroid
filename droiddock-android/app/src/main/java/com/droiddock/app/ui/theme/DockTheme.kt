@@ -20,7 +20,7 @@ import com.droiddock.app.ui.theme.glass.GlassSignals
 import com.droiddock.app.ui.theme.glass.GlassSpec
 import com.droiddock.app.ui.theme.glass.GlassTier
 import com.droiddock.app.ui.theme.glass.LocalGlassSpec
-import com.droiddock.app.ui.theme.glass.rememberGlassSignals
+import com.droiddock.app.ui.theme.glass.glassSignals
 import com.droiddock.app.ui.theme.glass.resolveGlass
 
 /**
@@ -35,7 +35,7 @@ import com.droiddock.app.ui.theme.glass.resolveGlass
  * @param dynamicColor wallpaper colour on API 31+ (Material You / Liquid Glass /
  *   Reach). Tests pass false for deterministic pixels.
  * @param glassTierOverride pin the glass tier (tests; Paparazzi cannot render
- *   RenderEffect, so it gets TINT automatically in inspection mode anyway).
+ *   RenderEffect, so it gets TINT automatically in inspection mode).
  */
 @Composable
 fun DroidDockTheme(
@@ -84,7 +84,12 @@ fun DroidDockTheme(
             UiStyle.MINIMAL_MONO -> monoScheme(dark, appearance.colorSource)
             else -> baseScheme(ctx, dark, appearance.colorSource, dynamicColor && !inspection)
         }
-        if (amoled) base.amoled() else base
+        when {
+            amoled -> base.amoled()
+            // Light glass sits on vivid colour fields: secondary text is a step darker so it keeps 4.5:1 on them.
+            style == UiStyle.LIQUID_GLASS && !dark -> base.copy(onSurfaceVariant = androidx.compose.ui.graphics.Color(0xFF373A45))
+            else -> base
+        }
     }
     val colors = remember(scheme, style, dark, amoled) { dockColors(scheme, style, dark, amoled) }
     val typography: Typography = remember(style) { typographyFor(style) }
@@ -93,7 +98,7 @@ fun DroidDockTheme(
     val spacing = remember(style) { spacingFor(style) }
     val surfaces = remember(style, colors, amoled) { surfacesFor(style, colors, amoled) }
 
-    val signals: GlassSignals by rememberGlassSignals()
+    val signals: GlassSignals = glassSignals()
     val animationsOn = !signals.animationsOff
     // Battery saver / thermal throttling: Calm personality, no ambient loops.
     val lowPower = signals.powerSave || signals.thermalThrottled
@@ -105,8 +110,8 @@ fun DroidDockTheme(
     }
     val glass: GlassSpec = remember(appearance, signals, dark, scheme, inspection, glassTierOverride) {
         resolveGlass(
-            appearance, signals, dark, scheme.primary, scheme.surfaceContainerHigh, scheme.onSurface,
-            inspection = inspection,
+            // Snapshots cannot render a RenderEffect: the bars use the still path of the same shader there.
+            appearance, if (inspection) signals.copy(killSwitch = true) else signals, dark, scheme.surfaceContainerHigh,
         ).let { if (glassTierOverride != null && appearance.style == UiStyle.LIQUID_GLASS) it.copy(tier = glassTierOverride) else it }
     }
     val hapticFeedback = LocalHapticFeedback.current
@@ -128,7 +133,9 @@ fun DroidDockTheme(
         LocalDockHaptics provides haptics,
         LocalGlassSpec provides glass,
     ) {
-        MaterialTheme(colorScheme = scheme, typography = typography, shapes = m3Shapes, content = content)
+        MaterialTheme(colorScheme = scheme, typography = typography, shapes = m3Shapes) {
+            content()
+        }
     }
 }
 

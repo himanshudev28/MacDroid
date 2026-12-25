@@ -7,6 +7,8 @@ mod appearance;
 mod audio;
 pub mod ble_link;
 mod ble_policy;
+mod call_audio;
+mod call_log;
 mod transport_class;
 mod automation;
 mod capture;
@@ -30,8 +32,11 @@ mod mac_media;
 mod mac_remote;
 mod mdns;
 mod mirror;
+mod net_identity;
 mod notifications;
+mod open_url;
 mod pacing;
+mod phone_status;
 mod photo_sync;
 mod protocol;
 mod quickshare;
@@ -150,11 +155,10 @@ pub fn setup(app: &AppHandle) {
                     {
                         let h = h.clone();
                         tokio::spawn(async move {
-                            let on = h.state::<AppState>().config.lock().unwrap().quickshare_enabled;
-                            if on {
-                                if let Err(e) = quickshare::server::start(h).await {
-                                    eprintln!("[quickshare] could not start: {e}");
-                                }
+                            // The same path a change of the setting takes, so a
+                            // toggle during launch cannot race this start.
+                            if let Err(e) = quickshare::server::apply_setting(h).await {
+                                eprintln!("[quickshare] could not start: {e}");
                             }
                         });
                     }

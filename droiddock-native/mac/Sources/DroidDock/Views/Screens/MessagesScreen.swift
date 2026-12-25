@@ -29,8 +29,8 @@ struct MessagesScreen: View {
                 EmptyState.disconnected(feature: tr("messages"))
             } else {
                 HSplitView {
-                    threadList.frame(minWidth: 230, idealWidth: 280, maxWidth: 360)
-                    ConversationPane(store: store, search: $search).frame(minWidth: 320)
+                    threadList.splitPaneInset().frame(minWidth: 230, idealWidth: 280, maxWidth: 360)
+                    ConversationPane(store: store, search: $search).splitPaneInset().frame(minWidth: 320)
                 }
                 .opacity(model.isConnected ? 1 : 0.6)
                 .disabled(!model.isConnected)

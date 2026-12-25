@@ -23,15 +23,25 @@ func shellDataBytes(_ s: String) -> Data? {
     return Data(base64Encoded: String(payload), options: .ignoreUnknownCharacters)
 }
 
-/// "2m", "3h", "Yesterday" style stamp for a millisecond epoch.
-func shellRelativeTime(_ ms: Double?) -> String? {
-    guard let ms, ms > 0 else { return nil }
-    let secs = Date().timeIntervalSince1970 - ms / 1000
-    if secs < 45 { return tr("now") }
-    if secs < 3600 { return "\(max(1, Int(secs / 60)))m" }
-    if secs < 86_400 { return "\(Int(secs / 3600))h" }
-    return Date(timeIntervalSince1970: ms / 1000).formatted(.dateTime.month(.abbreviated).day())
+/// "2m", "3h", "Yesterday" style stamp for a millisecond epoch. One format for the whole app: Home and the menu bar
+/// panel used to say "24 Dec" for the notification the Inbox called "Yesterday".
+extension AppModel {
+    /// The linked phone's lock screen for `PhoneLockGlyph`; nil while no phone is linked or it has not said (an older
+    /// phone app), so nothing is drawn rather than a guess.
+    var lockGlyph: DDPhoneLock? {
+        #if DEBUG
+        // QA: `DD_FAKE_LOCK=locked|off|unlocked` shows the glyph on the demo phone, which reports no lock state.
+        if isConnected, let fake = ProcessInfo.processInfo.environment["DD_FAKE_LOCK"] {
+            return fake == "unlocked" ? .unlocked : (fake == "off" ? .lockedScreenOff : .locked)
+        }
+        #endif
+        guard isConnected, let lock = phoneLock else { return nil }
+        if !lock.locked { return .unlocked }
+        return lock.screenOn == false ? .lockedScreenOff : .locked
+    }
 }
+
+func shellRelativeTime(_ ms: Double?) -> String? { InboxTime.short(ms) }
 
 func shellBytes(_ v: Double) -> String { ByteCountFormatter.string(fromByteCount: Int64(v), countStyle: .file) }
 
@@ -433,33 +443,45 @@ struct ShellMoreMenu: View {
                 }
             }
         } label: {
-            Image(systemName: inMenu ? model.selection.symbol : "ellipsis.circle")
-                .foregroundStyle(inMenu ? Color.accentColor : Color.secondary)
+            let label = Label(tr("More"), systemImage: inMenu ? model.selection.symbol : "ellipsis.circle")
+                .symbolRenderingMode(.monochrome)
+            // Untinted unless it stands for the open screen, so the toolbar draws it like the buttons beside it.
+            if inMenu { label.foregroundStyle(Color.accentColor) } else { label }
         }
-        .menuStyle(.borderlessButton).menuIndicator(.hidden)
-        .fixedSize()
+        .menuIndicator(.hidden)
         .help(inMenu ? model.selection.title : tr("More"))
-        .accessibilityLabel(tr("More"))
     }
 }
 
-/// Toolbar toggle for the phone panel (Classic's inspector, Grouped's card). Same switch as View › Hide Phone (⌥⌘S).
-struct PhonePanelToggleItem: ToolbarContent {
+/// Toolbar toggle for the phone panel (Classic's inspector, Grouped's header row). Same switch as View › Hide Phone (⌥⌘S).
+struct PhonePanelToggle: View {
     let layout: AppLayout
+    /// Classic shows the *effective* state: when the window is too narrow the panel auto-hides, and a toggle still showing
+    /// "on" made the first click do nothing. While it can't fit, the toggle is disabled instead. Grouped's header has no
+    /// width of its own, so there it is simply the preference.
+    var effective = true
     @State private var chrome = ShellChrome.shared
 
-    var body: some ToolbarContent {
-        ToolbarItem(placement: .primaryAction) {
-            // Shows the *effective* state: when the window is too narrow the panel auto-hides, and a toggle still showing
-            // "on" made the first click do nothing. While it can't fit, the toggle is disabled instead.
-            let fits = chrome.phoneFits(layout)
-            Toggle(isOn: Binding(get: { !chrome.effectivePhoneHidden(layout) }, set: { chrome.setPhoneHidden(layout, !$0) })) {
-                Image(systemName: "iphone")
-            }
-            .toggleStyle(.button)
-            .disabled(!fits)
-            .help("\(tr("Phone panel"))  ⌥⌘S")
-            .accessibilityLabel(tr("Phone panel"))
+    var body: some View {
+        Toggle(isOn: Binding(get: { effective ? !chrome.effectivePhoneHidden(layout) : !chrome.isPhoneHidden(layout) },
+                             set: { chrome.setPhoneHidden(layout, !$0) })) {
+            // Monochrome: a toolbar draws `iphone` with a filled screen by default, beside outline icons.
+            Label(tr("Phone panel"), systemImage: "iphone").symbolRenderingMode(.monochrome)
+        }
+        .toggleStyle(.button)
+        .disabled(effective && !chrome.phoneFits(layout))
+        .help("\(tr("Phone panel"))  ⌥⌘S")
+    }
+}
+
+extension View {
+    /// A shell's own toolbar button, placed after the screen's: always the last one (before search), so it stays put from
+    /// screen to screen. In an overlay because toolbar items collect in view order: declared on the screen's ancestors, or
+    /// behind it, they come *before* the screen's own.
+    func trailingToolbarItem<V: View>(shown: Bool = true, @ViewBuilder _ item: @escaping () -> V) -> some View {
+        overlay(alignment: .topLeading) {
+            Color.clear.frame(width: 0, height: 0).accessibilityHidden(true)
+                .toolbar { if shown { ToolbarItem(placement: .automatic, content: item) } }
         }
     }
 }
@@ -467,4 +489,27 @@ struct PhonePanelToggleItem: ToolbarContent {
 extension AppModel {
     /// Window subtitle: the phone's name, or "Not connected". Never the app name.
     var shellSubtitle: String { isConnected ? (phoneName ?? "") : tr("Not connected") }
+}
+
+// MARK: - Bars over split panes
+
+extension EnvironmentValues {
+    /// Height of a bar floating over the bottom of the screen (Minimal's dock), 0 in the other layouts. `HSplitView`
+    /// hosts its panes apart and drops the safe area, so they have to be told.
+    var splitPaneBottomInset: CGFloat {
+        get { self[SplitPaneBottomInsetKey.self] }
+        set { self[SplitPaneBottomInsetKey.self] = newValue }
+    }
+}
+
+private struct SplitPaneBottomInsetKey: EnvironmentKey { static let defaultValue: CGFloat = 0 }
+
+extension View {
+    /// For a pane of an `HSplitView`: keeps its last rows (and a composer) clear of the shell's bottom bar.
+    func splitPaneInset() -> some View { modifier(SplitPaneInset()) }
+}
+
+private struct SplitPaneInset: ViewModifier {
+    @Environment(\.splitPaneBottomInset) private var inset
+    func body(content: Content) -> some View { content.safeAreaPadding(.bottom, inset) }
 }

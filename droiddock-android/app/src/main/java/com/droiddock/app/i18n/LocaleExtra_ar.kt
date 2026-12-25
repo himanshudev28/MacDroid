@@ -85,7 +85,7 @@ internal val extra_ar: Map<String, String> = mapOf(
     "Find DroidDock and turn it on" to "ابحث عن DroidDock وفعّله",
     "Finish setting up Bluetooth fallback" to "إكمال إعداد البلوتوث الاحتياطي",
     "Five tabs, as before" to "خمس علامات تبويب، كما كان",
-    "Floating glass over a slowly drifting aurora." to "زجاج عائم فوق شفق يتحرك ببطء.",
+    "Clear floating glass that bends what's behind it." to "زجاج عائم صافٍ يَثني ما خلفه.",
     "Follows your wallpaper (Material You)" to "يتبع خلفيتك (Material You)",
     "Four tabs. Clipboard opens from Home" to "أربع علامات تبويب. تُفتح الحافظة من الرئيسية",
     "From Mac" to "من Mac",

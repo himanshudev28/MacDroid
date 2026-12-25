@@ -39,8 +39,17 @@ class CallReceiver : BroadcastReceiver() {
         ConnectionManager.wake(app)
 
         // An internet call's notification already drives the Mac (VoipCalls): don't announce it twice,
-        // and never with an empty "?" caller.
-        if (VoipCalls.active && !announced) return
+        // and never with an empty "?" caller. Another call that comes in meanwhile is only noted, for
+        // when the internet call ends ([onVoipEnded]).
+        if (VoipCalls.active && !announced) {
+            synchronized(stateLock) {
+                behind = behindVoip(
+                    behind, intent.getStringExtra(TelephonyManager.EXTRA_STATE),
+                    intent.getStringExtra(TelephonyManager.EXTRA_INCOMING_NUMBER).orEmpty(), VoipCalls.inProgress,
+                )
+            }
+            return
+        }
         when (intent.getStringExtra(TelephonyManager.EXTRA_STATE)) {
             TelephonyManager.EXTRA_STATE_RINGING -> {
                 // on API 28+ this broadcast fires twice: first without the number,
@@ -94,15 +103,26 @@ class CallReceiver : BroadcastReceiver() {
             }
 
             TelephonyManager.EXTRA_STATE_IDLE -> {
-                if (!announced) return
-                announced = false
-                lastState = TelephonyManager.EXTRA_STATE_IDLE
-                lastNumber = ""
-                lastName = ""
-                ConnectionManager.send(JSONObject().put("type", "call").put("state", "idle"))
+                synchronized(stateLock) {
+                    if (!announced) return
+                    clear()
+                    if (!VoipCalls.active) {
+                        sendIdle()
+                        return
+                    }
+                }
+                // An internet call is up as well. If it outlives this one the Mac goes back to it, not to
+                // "no call"; if it was the same call, its notification is about to go and that says "idle".
+                android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ backToVoip() }, VOIP_SETTLE_MS)
             }
         }
     }
+
+    /** A call that arrived while an internet call had the Mac's pop-up. [state]: `RINGING` or `OFFHOOK`. */
+    internal data class Behind(val number: String, val state: String)
+
+    /** What the Mac is told once an internet call is over; [WAIT] = look again in [VOIP_SETTLE_MS]. */
+    internal enum class AfterVoip { IDLE, WAIT, RINGING, ACTIVE }
 
     companion object {
         /**
@@ -135,6 +155,129 @@ class CallReceiver : BroadcastReceiver() {
         }
 
         private const val CALL_STATE_IDLE = 0 // TelephonyManager.CALL_STATE_IDLE
+
+        // ── Internet call and carrier call at the same time ──
+
+        /**
+         * How long the phone's own state may lag the end of an internet call. Until then "off-hook" can
+         * still be that very call; past it, it is another one.
+         */
+        private const val VOIP_SETTLE_MS = 1_000L
+
+        /** See [Behind]; null = none. Guarded by [stateLock]. */
+        private var behind: Behind? = null
+
+        /**
+         * [prev] after one more `PHONE_STATE` broadcast received while an internet call had the pop-up.
+         *
+         * The broadcast also fires for the internet call itself, without a number. So a ringing phone is
+         * another call when it has a number, or when the internet call was already taken ([voipInProgress]).
+         */
+        internal fun behindVoip(prev: Behind?, claimed: String?, number: String, voipInProgress: Boolean): Behind? =
+            when (claimed) {
+                "RINGING" -> when {
+                    number.isNotEmpty() -> Behind(number, claimed)
+                    prev != null -> prev
+                    voipInProgress -> Behind("", claimed)
+                    else -> null
+                }
+                "OFFHOOK" -> prev?.copy(state = claimed)
+                "IDLE" -> null
+                else -> prev
+            }
+
+        /**
+         * What to tell the Mac when an internet call ends. Not always "idle": with a carrier call still
+         * going on, that would close the Mac's pop-up and start its music in the middle of the call.
+         *
+         * [tracked]: the last state seen of the carrier call the Mac knows of (or was kept from knowing by
+         * the internet call), "" for one the Mac dialled that is not off-hook yet, null for none. A call
+         * the Mac was never told about stays out of it, as in [onReceive]. [real]: the phone's own state.
+         */
+        internal fun afterVoip(tracked: String?, real: Int?, settled: Boolean): AfterVoip = when {
+            tracked == null || real == CALL_STATE_IDLE -> AfterVoip.IDLE
+            tracked.isEmpty() && real != CALL_STATE_OFFHOOK -> AfterVoip.IDLE
+            !settled -> AfterVoip.WAIT
+            tracked == "RINGING" && real != CALL_STATE_OFFHOOK -> AfterVoip.RINGING
+            else -> AfterVoip.ACTIVE
+        }
+
+        /** [VoipCalls]: the internet call that had the Mac's pop-up is over. */
+        fun onVoipEnded(ctx: Context) {
+            val app = ctx.applicationContext
+            val real = realCallState(app)
+            synchronized(stateLock) {
+                // The call that came in behind it is the one to follow from here on: with `announced`
+                // set, its own OFFHOOK and IDLE reach the Mac the ordinary way.
+                val held = behind
+                behind = null
+                if (!announced && held != null && real != CALL_STATE_IDLE) {
+                    announced = true
+                    lastState = held.state
+                    lastNumber = held.number
+                    lastName = ""
+                }
+                if (afterVoip(if (announced) lastState else null, real, settled = false) != AfterVoip.WAIT) {
+                    sendIdle()
+                    return
+                }
+            }
+            android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ settleAfterVoip(app) }, VOIP_SETTLE_MS)
+        }
+
+        private fun settleAfterVoip(app: Context) {
+            val real = realCallState(app)
+            val next: AfterVoip
+            val number: String
+            synchronized(stateLock) {
+                // The call ended meanwhile (its IDLE told the Mac), or another internet call took over.
+                if (!announced || VoipCalls.active) return
+                next = afterVoip(lastState, real, settled = true)
+                number = lastNumber
+                if (next == AfterVoip.IDLE) {
+                    clear()
+                    sendIdle()
+                    return
+                }
+            }
+            // The contact lookup is a ContentResolver query: keep it off the main thread.
+            Thread({
+                val name = if (lastName.isEmpty() && number.isNotEmpty()) {
+                    runCatching { SmsRepo.name(app, number) }.getOrNull().orEmpty()
+                } else ""
+                synchronized(stateLock) {
+                    if (!announced || lastNumber != number || VoipCalls.active) return@Thread
+                    if (name.isNotEmpty()) lastName = name
+                    if (next == AfterVoip.ACTIVE) {
+                        lastState = TelephonyManager.EXTRA_STATE_OFFHOOK
+                        ConnectionManager.send(payload(app, "active"))
+                    } else if (lastState == TelephonyManager.EXTRA_STATE_RINGING) {
+                        ConnectionManager.send(payload(app, "ringing"))
+                    }
+                }
+            }, "call-name").start()
+        }
+
+        /** A carrier call ended [VOIP_SETTLE_MS] ago with an internet call still up: show that one again. */
+        private fun backToVoip() {
+            synchronized(stateLock) {
+                // A new carrier call has the pop-up, or the internet call ended too ([onVoipEnded] told the Mac).
+                if (announced || !VoipCalls.active) return
+                if (!VoipCalls.reassert()) sendIdle()
+            }
+        }
+
+        /** No carrier call the Mac should follow. Call with [stateLock] held. */
+        private fun clear() {
+            announced = false
+            lastState = TelephonyManager.EXTRA_STATE_IDLE
+            lastNumber = ""
+            lastName = ""
+        }
+
+        private fun sendIdle() {
+            ConnectionManager.send(JSONObject().put("type", "call").put("state", "idle"))
+        }
 
         @Volatile private var announced = false
         @Volatile private var lastNumber = ""

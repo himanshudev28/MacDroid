@@ -12,7 +12,7 @@ final class CallControls {
     /// Route the phone actually settled on (the dialer can override what we asked for).
     private(set) var muted: Bool?
     private(set) var speaker: Bool?
-    private var lastState: String?
+    @ObservationIgnored private var lines = CallLines()
     /// Set when the Mac answered with "Answer on speaker" on; consumed once the call turns active.
     private var speakerAfterAnswer = false
     /// Bumped when a call ends or the user touches the speaker, so a pending auto-switch gives up.
@@ -25,18 +25,21 @@ final class CallControls {
     /// Called whenever `activeCall` changes.
     func sync(_ call: IncomingCall?) {
         guard let call else {
-            activeSince = nil; muted = nil; speaker = nil; lastState = nil
+            lines.note(nil)
+            activeSince = nil; muted = nil; speaker = nil
             cancelSpeakerAfterAnswer()
             return
         }
-        if call.state == "active" || call.state == "dialing" {
-            if activeSince == nil || lastState == "ringing" { activeSince = Date() }
-        } else { activeSince = nil }
+        lines.note(call)
+        if activeSince != lines.since { activeSince = lines.since }
         if let m = call.muted { muted = m }
         if let s = call.speaker { speaker = s }
-        lastState = call.state
         if speakerAfterAnswer && call.state == "active" { applySpeakerAfterAnswer() }
     }
+
+    /// The pop-up's ×: it stays closed until this call changes state or ends.
+    var popupClosed: Bool { lines.isClosed }
+    func closePopup() { lines.close() }
 
     /// `onSpeaker` nil follows Settings › Answer on speaker; the ringing pop-up's speaker button passes true.
     func answer(onSpeaker: Bool? = nil) {

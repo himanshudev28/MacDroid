@@ -35,4 +35,21 @@ object ContactsRepo {
         }
         return arr
     }
+
+    /**
+     * The saved contact name for [number], or null when there is none, the number is empty, or
+     * Contacts access is not granted. One indexed lookup; callers that resolve many rows should
+     * remember the answer per number.
+     */
+    fun nameFor(ctx: Context, number: String): String? {
+        if (number.isBlank()) return null
+        return runCatching {
+            val uri = android.net.Uri.withAppendedPath(
+                ContactsContract.PhoneLookup.CONTENT_FILTER_URI, android.net.Uri.encode(number)
+            )
+            ctx.contentResolver.query(
+                uri, arrayOf(ContactsContract.PhoneLookup.DISPLAY_NAME), null, null, null
+            )?.use { c -> if (c.moveToFirst()) c.getString(0)?.trim()?.takeIf { it.isNotEmpty() } else null }
+        }.getOrNull()
+    }
 }

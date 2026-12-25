@@ -160,6 +160,9 @@ internal object CallHandlers {
                 outcome.muted?.let { m -> it.put("muted", m) }
                 outcome.speaker?.let { sp -> it.put("speaker", sp) }
             }
+            // One page of the call history. Off the reader thread: it reads the call log and may look
+            // up contact names. Builds its own reply (the wire's `error` is the fixed word "permission").
+            "call-log" -> cm.scope.launch { cm.reply(link, CallLogRepo.reply(ctx, msg)) }
             // Find the phone. `on:false` stops it; it also stops itself after a minute.
             "ring" -> cm.respond(link, msg, "ring") {
                 val on = msg.optBoolean("on", true)

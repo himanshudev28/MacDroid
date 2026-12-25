@@ -85,7 +85,7 @@ internal val extra_es: Map<String, String> = mapOf(
     "Find DroidDock and turn it on" to "Busca DroidDock y actívalo",
     "Finish setting up Bluetooth fallback" to "Terminar de configurar el respaldo por Bluetooth",
     "Five tabs, as before" to "Cinco pestañas, como antes",
-    "Floating glass over a slowly drifting aurora." to "Cristal flotante sobre una aurora que se desplaza despacio.",
+    "Clear floating glass that bends what's behind it." to "Cristal flotante y transparente que curva lo que hay detrás.",
     "Follows your wallpaper (Material You)" to "Sigue tu fondo de pantalla (Material You)",
     "Four tabs. Clipboard opens from Home" to "Cuatro pestañas. El portapapeles se abre desde Inicio",
     "From Mac" to "Desde el Mac",

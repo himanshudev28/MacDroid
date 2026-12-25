@@ -85,7 +85,7 @@ internal val extra_it: Map<String, String> = mapOf(
     "Find DroidDock and turn it on" to "Trova DroidDock e attivalo",
     "Finish setting up Bluetooth fallback" to "Completa la configurazione del ripiego Bluetooth",
     "Five tabs, as before" to "Cinque schede, come prima",
-    "Floating glass over a slowly drifting aurora." to "Vetro sospeso su un’aurora che scorre lenta.",
+    "Clear floating glass that bends what's behind it." to "Vetro sospeso e limpido che piega ciò che ha dietro.",
     "Follows your wallpaper (Material You)" to "Segue lo sfondo (Material You)",
     "Four tabs. Clipboard opens from Home" to "Quattro schede. Gli appunti si aprono dalla Home",
     "From Mac" to "Dal Mac",

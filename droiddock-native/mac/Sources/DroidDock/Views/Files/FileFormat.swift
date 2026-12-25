@@ -5,20 +5,20 @@ import UniformTypeIdentifiers
 /// Formatting + file-type helpers shared by Files, Photos, Transfers and Apps.
 enum FileFormat {
     static func bytes(_ n: Double) -> String {
-        ByteCountFormatter.string(fromByteCount: Int64(max(0, n)), countStyle: .file)
+        ByteCountFormatter.string(fromByteCount: max(0, n).clampedInt64, countStyle: .file)
     }
 
     static func speed(_ bps: Double) -> String { "\(bytes(bps))/s" }
 
     static func secs(_ s: Double) -> String {
-        let s = max(0, Int(s.rounded()))
+        let s = max(0, s.rounded().clampedInt)
         if s < 60 { return "\(s) s" }
         if s < 3600 { return "\(s / 60) min" + (s % 60 > 0 && s < 600 ? " \(s % 60) s" : "") }
         return "\(s / 3600) h \((s % 3600) / 60) min"
     }
 
     static func duration(_ s: Double) -> String {
-        let t = Int(s.rounded())
+        let t = s.rounded().clampedInt
         return t >= 3600 ? String(format: "%d:%02d:%02d", t / 3600, (t % 3600) / 60, t % 60)
                          : String(format: "%d:%02d", t / 60, t % 60)
     }

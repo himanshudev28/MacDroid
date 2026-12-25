@@ -58,7 +58,8 @@ struct AppsScreen: View {
                         Label(tr("Mac window"), systemImage: "macwindow").tag(true).disabled(adbSerial == nil)
                     }.pickerStyle(.inline)
                     if adbSerial == nil { Text(tr("Mac windows need a USB or wireless ADB connection.")) }
-                } label: { Label(tr("Open On"), systemImage: openOnMac && adbSerial != nil ? "macwindow" : "iphone") }
+                } label: { Label(tr("Open On"), systemImage: openOnMac && adbSerial != nil ? "macwindow" : "iphone.and.arrow.forward") }
+                    .menuIndicator(.hidden)
                     .help(tr("Where a click opens an app. Hold Option to do the other one."))
                 Button { Task { await load() } } label: { Label(tr("Refresh"), systemImage: "arrow.clockwise") }
                     .keyboardShortcut("r", modifiers: .command).help(tr("Refresh app list  ⌘R")).disabled(!model.isConnected)

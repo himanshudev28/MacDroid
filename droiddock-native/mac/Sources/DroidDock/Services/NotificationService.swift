@@ -142,7 +142,7 @@ final class NotificationService: NSObject, UNUserNotificationCenterDelegate, @un
     private func showOwnBanner(_ n: NativeNotification, fileInCenter: Bool = NotifPrefs.keepInCenter) {
         Task {
             let url = await iconFile(forKey: n.id)
-            await MainActor.run { BannerCenter.shared.show(n, iconURL: url) }
+            await MainActor.run { BannerCenter.shared.show(PrivacyShield.shared.redactForDisplay(n), iconURL: url) }
         }
         guard fileInCenter, available, n.id != "call" else { return }
         requestAuthorizationIfNeeded { _, center in
@@ -153,32 +153,24 @@ final class NotificationService: NSObject, UNUserNotificationCenterDelegate, @un
 
     /// Hands the notification to macOS. `quiet` = passive and silent: it goes straight into Notification Center
     /// without a second banner or sound, because DroidDock's own banner is already on screen.
-    private func deliver(_ n: NativeNotification, quiet: Bool) {
-        let c = UNMutableNotificationContent()
-        let parts = Self.split(n)
-        c.title = parts.title
-        if let sub = parts.subtitle { c.subtitle = sub }
-        c.body = parts.body
-        if quiet { c.interruptionLevel = .passive } else if n.sound ?? false { c.sound = .default }
-        c.categoryIdentifier = n.replyKey != nil ? Self.replyCategory : Self.plainCategory
-        if let k = n.replyKey { c.userInfo = ["replyKey": k] }
-        if n.id != "call", n.redacted != true, OTPPrefs.showCopyAction, let code = OTPDetector.extract(title: n.title, text: n.body) {
-            c.categoryIdentifier = n.replyKey != nil ? Self.otpReplyCategory : Self.otpPlainCategory
-            c.userInfo["otp"] = code
-        }
+    private func deliver(_ original: NativeNotification, quiet: Bool) {
         Task {
             // Remembered on the notification itself: the phone's list may no longer have it when "Open" is pressed.
             // The phone's list can lag the post, so poll briefly (same budget as iconFile).
             var src: PhoneNotification?
             let deadline = Date().addingTimeInterval(0.4)
             repeat {
-                src = await MainActor.run { AppModel.shared.notifications.first { $0.key == n.id } }
+                src = await MainActor.run { AppModel.shared.notifications.first { $0.key == original.id } }
                 if src != nil { break }
                 try? await Task.sleep(for: .milliseconds(50))
             } while Date() < deadline
+            let icon = await self.iconFile(forKey: original.id)
+            // Everything slow is done: what may be shown is decided now, not when the notification arrived.
+            let n = await MainActor.run { PrivacyShield.shared.redactForDisplay(original) }
+            let c = Self.content(for: n, quiet: quiet)
             if let p = src?.pkg { c.userInfo["pkg"] = p }
             if let a = src?.app { c.userInfo["app"] = a }
-            if let f = await self.iconFile(forKey: n.id) {
+            if let f = icon {
                 let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("dd-icon-\(UUID().uuidString).png")
                 if (try? FileManager.default.copyItem(at: f, to: tmp)) != nil,
                    let a = try? UNNotificationAttachment(identifier: "icon", url: tmp, options: [UNNotificationAttachmentOptionsTypeHintKey: "public.png"]) {
@@ -193,8 +185,58 @@ final class NotificationService: NSObject, UNUserNotificationCenterDelegate, @un
         }
     }
 
+    /// What macOS is given for `n` (the icon and the phone app are added by `deliver`).
+    static func content(for n: NativeNotification, quiet: Bool) -> UNMutableNotificationContent {
+        let c = UNMutableNotificationContent()
+        let parts = Self.split(n)
+        c.title = parts.title
+        if let sub = parts.subtitle { c.subtitle = sub }
+        c.body = parts.body
+        if quiet { c.interruptionLevel = .passive } else if n.sound ?? false { c.sound = .default }
+        c.categoryIdentifier = n.replyKey != nil ? Self.replyCategory : Self.plainCategory
+        if let k = n.replyKey { c.userInfo = ["replyKey": k] }
+        if n.id != "call", n.redacted != true, OTPPrefs.showCopyAction, let code = OTPDetector.extract(title: n.title, text: n.body) {
+            c.categoryIdentifier = n.replyKey != nil ? Self.otpReplyCategory : Self.otpPlainCategory
+            c.userInfo["otp"] = code
+        }
+        // For `redactDelivered`: this one shows phone content, and what may stand in for it.
+        if n.redacted != true, PrivacyShield.carriesPhoneContent(n) { c.userInfo["phoneContent"] = n.phoneApp ?? "" }
+        return c
+    }
+
+    /// The copy without its text that replaces a delivered notification, or nil if it shows nothing private.
+    static func redactedStandIn(id: String, userInfo: [AnyHashable: Any]) -> UNMutableNotificationContent? {
+        guard let app = userInfo["phoneContent"] as? String else { return nil }
+        let bare = NativeNotification(id: id, title: "", body: "", replyKey: nil, sound: false, phoneApp: app)
+        let c = content(for: PrivacyShield.redact(bare, sensitive: true), quiet: true)
+        // "Open" still works; the reply field and the code to copy are gone.
+        for k in ["pkg", "app"] { if let v = userInfo[k] as? String { c.userInfo[k] = v } }
+        return c
+    }
+
+    /// The screen started being mirrored or shared: alerts still on it, and Notification Center, stop showing what
+    /// phone notifications say. Adding a request with the same id replaces the delivered one; it is passive and
+    /// silent, so nothing pops up again.
+    func redactDelivered() {
+        guard available else { return }
+        let center = UNUserNotificationCenter.current()
+        center.getDeliveredNotifications { delivered in
+            let swaps = delivered.compactMap { d in
+                Self.redactedStandIn(id: d.request.identifier, userInfo: d.request.content.userInfo).map { (d.request.identifier, $0) }
+            }
+            guard !swaps.isEmpty else { return }
+            center.removeDeliveredNotifications(withIdentifiers: swaps.map(\.0))
+            for (id, c) in swaps {
+                center.add(UNNotificationRequest(identifier: id, content: c, trigger: nil)) {
+                    if let e = $0 { dlog("redacted copy failed: \(e)") }
+                }
+            }
+        }
+    }
+
     func post(_ original: NativeNotification) {
-        let n = Self.masked(original)
+        // Locked, mirrored or shared screen: app name only, no text, no reply, no code (see PrivacyShield).
+        let n = PrivacyShield.redact(Self.masked(original))
         if n.id == "call" {
             // "Call alert": Pop-up = the floating call panel (no banner), Banner = a banner (panel only once answered), Off.
             guard NotifPrefs.callAlert == "banner" else { return }
@@ -285,7 +327,7 @@ extension NotificationService {
         let c = UNMutableNotificationContent()
         c.title = tn("{peer} wants to send {n} file", "{peer} wants to send {n} files", r.files.count, ["peer": r.peer])
         c.body = tr("Code {pin}. Accept only if it matches the sending device.", ["pin": r.pin])
-            + (total > 0 ? " " + ByteCountFormatter.string(fromByteCount: Int64(total), countStyle: .file) : "")
+            + (total > 0 ? " " + ByteCountFormatter.string(fromByteCount: total.clampedInt64, countStyle: .file) : "")
         c.categoryIdentifier = Self.quickShareCategory
         if !repeatRequest { c.interruptionLevel = .timeSensitive; c.sound = .default }
         c.userInfo = ["qsId": r.id]

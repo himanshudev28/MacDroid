@@ -181,6 +181,7 @@ pub fn on_notification(app: &AppHandle, m: &Value) {
         app_opts.sound,
         !app_opts.preview,
         redacted,
+        Some(app_label),
     );
 }
 
@@ -194,11 +195,17 @@ pub fn native_notification(
     reply_key: Option<String>,
     sound: bool,
 ) {
-    native_notification_ext(app, id, title, body, reply_key, sound, false, false);
+    native_notification_ext(app, id, title, body, reply_key, sound, false, false, None);
 }
 
 /// As [`native_notification`], plus `hidePreview`: the host replaces the
 /// message text with a neutral line (per-app privacy option).
+///
+/// `phone_app` is `Some` for a notification mirrored from a phone app (the
+/// label may be empty) and `None` for the Mac's own banners. The host needs the
+/// difference to hide content while the Mac is locked or mirrored: `title` is
+/// the app's name only when the phone sent one, and otherwise the sender.
+#[allow(clippy::too_many_arguments)]
 pub fn native_notification_ext(
     app: &AppHandle,
     id: &str,
@@ -208,11 +215,29 @@ pub fn native_notification_ext(
     sound: bool,
     hide_preview: bool,
     redacted: bool,
+    phone_app: Option<&str>,
 ) {
-    let _ = app.emit(
-        "native-notification",
-        json!({ "id": id, "title": title, "body": body, "replyKey": reply_key, "sound": sound, "hidePreview": hide_preview, "redacted": redacted }),
-    );
+    let _ = app.emit("native-notification", native_payload(id, title, body, reply_key, sound, hide_preview, redacted, phone_app));
+}
+
+/// The `native-notification` payload. `phoneApp` is additive: present (possibly
+/// "") only for a mirrored phone notification.
+#[allow(clippy::too_many_arguments)]
+fn native_payload(
+    id: &str,
+    title: &str,
+    body: &str,
+    reply_key: Option<String>,
+    sound: bool,
+    hide_preview: bool,
+    redacted: bool,
+    phone_app: Option<&str>,
+) -> Value {
+    let mut v = json!({ "id": id, "title": title, "body": body, "replyKey": reply_key, "sound": sound, "hidePreview": hide_preview, "redacted": redacted });
+    if let Some(label) = phone_app {
+        v["phoneApp"] = Value::from(label);
+    }
+    v
 }
 
 pub fn on_removed(app: &AppHandle, key: Option<&str>) {
@@ -267,6 +292,18 @@ mod tests {
         assert!(is_live_update(&json!({"ongoing": true, "chrono": true, "chronoBase": 1})));
         assert!(is_live_update(&json!({"ongoing": true, "category": "stopwatch"})));
         assert!(is_live_update(&json!({"ongoing": true, "category": "progress"})));
+    }
+
+    #[test]
+    fn only_a_mirrored_phone_notification_names_its_app() {
+        let mac = native_payload("low-battery", "Phone battery low", "15%", None, false, false, false, None);
+        assert!(mac.get("phoneApp").is_none(), "the Mac's own banners are never redacted");
+        let phone = native_payload("k", "WhatsApp", "Ada\nhi", Some("k".into()), false, false, false, Some("WhatsApp"));
+        assert_eq!(phone["phoneApp"], json!("WhatsApp"));
+        // No label from the phone: the key is still there, so the host knows
+        // `title` is the sender and not an app name.
+        let unnamed = native_payload("k", "Ada", "hi", None, false, false, false, Some(""));
+        assert_eq!(unnamed["phoneApp"], json!(""));
     }
 
     #[test]

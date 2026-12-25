@@ -54,17 +54,49 @@ struct TransferProgressRing: View {
 struct MirrorLiveDot: View {
     @State private var session = MirrorSession.shared
     var size: CGFloat = 6
+    /// `.mirror` or `.camera`: only while that one is streaming. Nil: either.
+    var only: Destination?
     /// False inside a toolbar item (see TransferProgressRing.animated).
     var animated: Bool = true
 
+    private var live: Bool {
+        guard session.isLive else { return false }
+        switch only {
+        case .mirror: return !session.isCamera
+        case .camera: return session.isCamera
+        default: return true
+        }
+    }
+
     var body: some View {
         ZStack {
-            if session.isLive {
+            if live {
                 Circle().fill(DD.ok).frame(width: size, height: size)
                     .accessibilityLabel(tr("Live"))
                     .ddTransition(animated ? .scale(scale: 0.5).combined(with: .opacity) : .identity)
             }
         }
-        .ddAnimation(Motion.select, value: animated ? session.isLive : false)
+        .ddAnimation(Motion.select, value: animated ? live : false)
+    }
+}
+
+/// Dock-style count on the corner of an icon (the rail, Minimal's dock). Draws nothing at zero. The host's label carries
+/// the number for VoiceOver.
+struct CornerCountBadge: View {
+    let count: Int
+    var body: some View {
+        ZStack {
+            if count > 0 {
+                Text(verbatim: count > 99 ? "99+" : "\(count)")
+                    .font(.system(size: 9, weight: .bold)).monospacedDigit()
+                    .foregroundStyle(.white)
+                    .contentTransition(.numericText(value: Double(count)))
+                    .padding(.horizontal, 4).frame(minWidth: 15, minHeight: 15)
+                    .background(Capsule().fill(DD.bad))
+                    .ddTransition(.scale(scale: 0.6).combined(with: .opacity))
+                    .accessibilityHidden(true)
+            }
+        }
+        .ddAnimation(Motion.content, value: count)
     }
 }

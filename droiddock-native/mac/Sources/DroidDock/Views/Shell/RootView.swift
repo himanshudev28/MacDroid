@@ -14,18 +14,28 @@ struct RootView: View {
 
     var body: some View {
         let layout = AppLayout(rawValue: layoutRaw) ?? .phoneTabs
-        let required = chrome.requiredWidth(layout)
+        let floor = chrome.floorWidth(layout)
         MainShell(layout: layout)
         // Layout switch (Settings › Appearance): an instant swap of the columns inside one persistent split view.
         .transaction(value: layoutRaw) { $0.animation = nil; $0.disablesAnimations = true }
         .liquidWindowBackground()
-        .frame(minWidth: required, minHeight: 600)
-        // A wider layout or panel needs a wider window. Applied in the same pass as the state change, never animated: an animated
-        // `setFrame` runs a nested run loop on the main thread and re-lays-out the half-built split view every frame (measured:
-        // 0.6 to 3.4 s stalls when switching layouts from a narrow window).
-        .onChange(of: required, initial: true) { _, w in WindowFit.grow(to: w) }
-        .onChange(of: layoutRaw) { old, new in NavTrail.log("layout \(old) → \(new)") }
-        .overlay(alignment: .bottom) { ToastStack() }
+        // The window can be dragged down to the layout's floor; between the floor and the full width the shell folds its
+        // own columns (`ShellChrome.Narrow`), so nothing is ever clipped at the window edge.
+        .frame(minWidth: floor, minHeight: 600)
+        .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { w in chrome.windowWidthChanged(w) }
+        // Switching to a layout shows it whole: grow to the width its columns need. Applied in the same pass as the state
+        // change, never animated: an animated `setFrame` runs a nested run loop on the main thread and re-lays-out the
+        // half-built split view every frame (measured: 0.6 to 3.4 s stalls when switching layouts from a narrow window).
+        .onChange(of: layoutRaw, initial: true) { old, new in
+            let l = AppLayout(rawValue: new) ?? .phoneTabs
+            if old != new { NavTrail.log("layout \(old) → \(new)") }
+            WindowFit.grow(to: old == new ? chrome.floorWidth(l) : chrome.preferredWidth(l))
+            chrome.refreshNarrow(l)
+        }
+        // Minimal's floating dock owns the bottom centre: lift toasts so they sit just above it.
+        .overlay(alignment: .bottom) {
+            ToastStack().padding(.bottom, layout == .minimal ? MinimalDetail.dockInset - DD.Space.md : 0)
+        }
         .sheet(isPresented: $onboarding.isShowing) {
             OnboardingView().environment(model).ddAppearance(AppearanceSettings.shared)
         }
